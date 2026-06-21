@@ -1,0 +1,305 @@
+"""
+出租房 / 物业 / 公司 / 宿舍管理系统 —— 数据模型
+
+货币统一为 USD($),所有金额字段均为美元,保留两位小数(Numeric(12,2))。
+"""
+import enum
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    Column, String, Integer, Float, Numeric, Boolean, DateTime, Date,
+    ForeignKey, Enum, UniqueConstraint
+)
+from sqlalchemy.orm import relationship
+
+from app.database import Base
+
+
+def gen_id() -> str:
+    return uuid.uuid4().hex
+
+
+# --------------------------------------------------------------------------
+# 枚举
+# --------------------------------------------------------------------------
+
+class OrgType(str, enum.Enum):
+    RENTAL = "rental"          # 出租房 / 公寓
+    PROPERTY = "property"      # 物业公司(管理方本身)
+    COMPANY = "company"        # 企业租户(按人数计费)
+    DORMITORY = "dormitory"    # 宿舍(按人数计费)
+
+
+class RoomStatus(str, enum.Enum):
+    VACANT = "vacant"
+    OCCUPIED = "occupied"
+    MAINTENANCE = "maintenance"
+
+
+class PersonType(str, enum.Enum):
+    TENANT = "tenant"
+    EMPLOYEE = "employee"
+    DORM_RESIDENT = "dorm_resident"
+    STAFF = "staff"
+
+
+class ContractStatus(str, enum.Enum):
+    ACTIVE = "active"
+    TERMINATED = "terminated"
+    EXPIRED = "expired"
+
+
+class MeterType(str, enum.Enum):
+    WATER = "water"
+    ELECTRICITY = "electricity"
+
+
+class CredentialStatus(str, enum.Enum):
+    ACTIVE = "active"
+    REVOKED = "revoked"
+    EXPIRED = "expired"
+
+
+class AccessAction(str, enum.Enum):
+    GRANTED = "granted"
+    DENIED = "denied"
+
+
+class InvoiceType(str, enum.Enum):
+    RENT = "rent"
+    WATER = "water"
+    ELECTRICITY = "electricity"
+    BROADBAND = "broadband"
+    HEADCOUNT = "headcount"
+    OTHER = "other"
+
+
+class InvoiceStatus(str, enum.Enum):
+    UNPAID = "unpaid"
+    PARTIALLY_PAID = "partially_paid"
+    PAID = "paid"
+    VOID = "void"
+
+
+class PaymentMethod(str, enum.Enum):
+    CASH = "cash"
+    USDT = "usdt"
+
+
+# --------------------------------------------------------------------------
+# 组织(物业 / 公司 / 宿舍 / 出租房业主单元)
+# --------------------------------------------------------------------------
+
+class Organization(Base):
+    __tablename__ = "organizations"
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    name = Column(String(200), nullable=False)
+    org_type = Column(Enum(OrgType), nullable=False)
+    address = Column(String(300))
+    contact_name = Column(String(100))
+    contact_phone = Column(String(50))
+    price_per_person = Column(Numeric(12, 2), default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    buildings = relationship("Building", back_populates="organization", cascade="all,delete")
+    persons = relationship("Person", back_populates="organization")
+
+
+class Building(Base):
+    __tablename__ = "buildings"
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    organization_id = Column(String(32), ForeignKey("organizations.id"), nullable=False)
+    name = Column(String(100), nullable=False)
+    code = Column(String(50))
+
+    organization = relationship("Organization", back_populates="buildings")
+    rooms = relationship("Room", back_populates="building", cascade="all,delete")
+
+
+class Room(Base):
+    __tablename__ = "rooms"
+    __table_args__ = (UniqueConstraint("building_id", "code", name="uq_room_building_code"),)
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    building_id = Column(String(32), ForeignKey("buildings.id"), nullable=False)
+    code = Column(String(50), nullable=False)
+    floor = Column(Integer)
+    area_sqm = Column(Float)
+    monthly_rent = Column(Numeric(12, 2), default=0)
+    status = Column(Enum(RoomStatus), default=RoomStatus.VACANT)
+
+    building = relationship("Building", back_populates="rooms")
+    meters = relationship("UtilityMeter", back_populates="room", cascade="all,delete")
+    contracts = relationship("Contract", back_populates="room")
+    access_credentials = relationship("AccessCredential", back_populates="room")
+    broadband_subscriptions = relationship("BroadbandSubscription", back_populates="room")
+
+
+class Person(Base):
+    __tablename__ = "persons"
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    name = Column(String(100), nullable=False)
+    id_number = Column(String(50))
+    phone = Column(String(50))
+    person_type = Column(Enum(PersonType), nullable=False, default=PersonType.TENANT)
+    organization_id = Column(String(32), ForeignKey("organizations.id"), nullable=True)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    organization = relationship("Organization", back_populates="persons")
+    contracts = relationship("Contract", back_populates="person")
+    access_credentials = relationship("AccessCredential", back_populates="person")
+
+
+class Contract(Base):
+    __tablename__ = "contracts"
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    room_id = Column(String(32), ForeignKey("rooms.id"), nullable=False)
+    person_id = Column(String(32), ForeignKey("persons.id"), nullable=False)
+    start_date = Column(Date, nullable=False)
+    end_date = Column(Date)
+    monthly_rent = Column(Numeric(12, 2), default=0)
+    deposit = Column(Numeric(12, 2), default=0)
+    status = Column(Enum(ContractStatus), default=ContractStatus.ACTIVE)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    room = relationship("Room", back_populates="contracts")
+    person = relationship("Person", back_populates="contracts")
+
+
+class AccessCredential(Base):
+    """门禁权限(房卡/密码/二维码等的逻辑记录,不对接具体硬件)"""
+    __tablename__ = "access_credentials"
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    person_id = Column(String(32), ForeignKey("persons.id"), nullable=False)
+    room_id = Column(String(32), ForeignKey("rooms.id"), nullable=False)
+    credential_code = Column(String(100), nullable=False)
+    status = Column(Enum(CredentialStatus), default=CredentialStatus.ACTIVE)
+    valid_from = Column(Date)
+    valid_to = Column(Date)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    person = relationship("Person", back_populates="access_credentials")
+    room = relationship("Room", back_populates="access_credentials")
+    logs = relationship("AccessLog", back_populates="credential", cascade="all,delete")
+
+
+class AccessLog(Base):
+    __tablename__ = "access_logs"
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    credential_id = Column(String(32), ForeignKey("access_credentials.id"), nullable=False)
+    room_id = Column(String(32), ForeignKey("rooms.id"), nullable=False)
+    person_id = Column(String(32), ForeignKey("persons.id"), nullable=False)
+    action = Column(Enum(AccessAction), nullable=False)
+    note = Column(String(200))
+    occurred_at = Column(DateTime, default=datetime.utcnow)
+
+    credential = relationship("AccessCredential", back_populates="logs")
+
+
+class UtilityMeter(Base):
+    __tablename__ = "utility_meters"
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    room_id = Column(String(32), ForeignKey("rooms.id"), nullable=False)
+    meter_type = Column(Enum(MeterType), nullable=False)
+    meter_no = Column(String(50))
+    unit_price = Column(Numeric(12, 4), nullable=False, default=0)
+    last_reading = Column(Numeric(14, 2), default=0)
+
+    room = relationship("Room", back_populates="meters")
+    readings = relationship("UtilityReading", back_populates="meter", cascade="all,delete")
+
+
+class UtilityReading(Base):
+    __tablename__ = "utility_readings"
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    meter_id = Column(String(32), ForeignKey("utility_meters.id"), nullable=False)
+    reading_date = Column(Date, nullable=False)
+    reading_value = Column(Numeric(14, 2), nullable=False)
+    consumption = Column(Numeric(14, 2), nullable=False)
+    amount = Column(Numeric(12, 2), nullable=False)
+    invoice_id = Column(String(32), ForeignKey("invoices.id"), nullable=True)
+
+    meter = relationship("UtilityMeter", back_populates="readings")
+
+
+class BroadbandPlan(Base):
+    __tablename__ = "broadband_plans"
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    name = Column(String(100), nullable=False)
+    bandwidth_mbps = Column(Integer, nullable=False)
+    monthly_price = Column(Numeric(12, 2), nullable=False)
+
+    subscriptions = relationship("BroadbandSubscription", back_populates="plan")
+
+
+class BroadbandSubscription(Base):
+    """预付费宽带订阅:到期前需续费(预付),否则视为欠费/停机"""
+    __tablename__ = "broadband_subscriptions"
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    room_id = Column(String(32), ForeignKey("rooms.id"), nullable=False)
+    plan_id = Column(String(32), ForeignKey("broadband_plans.id"), nullable=False)
+    start_date = Column(Date, nullable=False)
+    paid_until = Column(Date, nullable=False)
+    is_active = Column(Boolean, default=True)
+
+    room = relationship("Room", back_populates="broadband_subscriptions")
+    plan = relationship("BroadbandPlan", back_populates="subscriptions")
+
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    invoice_type = Column(Enum(InvoiceType), nullable=False)
+    room_id = Column(String(32), ForeignKey("rooms.id"), nullable=True)
+    organization_id = Column(String(32), ForeignKey("organizations.id"), nullable=True)
+    person_id = Column(String(32), ForeignKey("persons.id"), nullable=True)
+    period = Column(String(20))
+    description = Column(String(300))
+    amount_usd = Column(Numeric(12, 2), nullable=False)
+    paid_amount_usd = Column(Numeric(12, 2), nullable=False, default=0)
+    status = Column(Enum(InvoiceStatus), default=InvoiceStatus.UNPAID)
+    due_date = Column(Date)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    payments = relationship("Payment", back_populates="invoice", cascade="all,delete")
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    invoice_id = Column(String(32), ForeignKey("invoices.id"), nullable=False)
+    amount_usd = Column(Numeric(12, 2), nullable=False)
+    method = Column(Enum(PaymentMethod), nullable=False)
+    usdt_tx_hash = Column(String(120))
+    received_by = Column(String(100))
+    note = Column(String(200))
+    paid_at = Column(DateTime, default=datetime.utcnow)
+
+    invoice = relationship("Invoice", back_populates="payments")
+
+
+class HeadcountBillingRecord(Base):
+    __tablename__ = "headcount_billing_records"
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    organization_id = Column(String(32), ForeignKey("organizations.id"), nullable=False)
+    period = Column(String(20), nullable=False)
+    headcount = Column(Integer, nullable=False)
+    price_per_person = Column(Numeric(12, 2), nullable=False)
+    amount_usd = Column(Numeric(12, 2), nullable=False)
+    invoice_id = Column(String(32), ForeignKey("invoices.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
