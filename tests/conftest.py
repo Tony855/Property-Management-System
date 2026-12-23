@@ -13,16 +13,24 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from app.database import Base, get_db
+from app.database import get_db
 from app.main import app
-from app import models  # noqa: F401
+
 
 @pytest.fixture(scope="function")
 def client():
+    # CI applies Alembic before tests. Keep the migrated schema intact and isolate
+    # each test with an outer transaction; request-level commits use savepoints.
     engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
-    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine, expire_on_commit=False)
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
+    connection = engine.connect()
+    outer_transaction = connection.begin()
+    TestingSessionLocal = sessionmaker(
+        bind=connection,
+        autocommit=False,
+        autoflush=False,
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
 
     def override_get_db():
         db = TestingSessionLocal()
@@ -38,5 +46,6 @@ def client():
             yield test_client
     finally:
         app.dependency_overrides.clear()
-        Base.metadata.drop_all(bind=engine)
+        outer_transaction.rollback()
+        connection.close()
         engine.dispose()
