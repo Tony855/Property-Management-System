@@ -70,6 +70,8 @@ def main() -> int:
                 print("Dry-run only. Review the counts, back up both databases, then rerun with --apply.")
                 return 0
 
+            # Count queries above autobegin a read transaction on SQLAlchemy 2.x.
+            target.rollback()
             with target.begin():
                 for table in target_tables:
                     source_table = source_metadata.tables[table.name]
