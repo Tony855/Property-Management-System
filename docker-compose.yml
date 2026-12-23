@@ -1,44 +1,95 @@
 services:
   db:
-    image: postgres:16
+    image: postgres:18-bookworm
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-pms}
-      POSTGRES_USER: ${POSTGRES_USER:-pms}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-epms}
+      POSTGRES_USER: ${POSTGRES_USER:-epms_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the protected .env file}
     volumes:
-      - pms_pgdata:/var/lib/postgresql/data
+      - epms_pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pms} -d ${POSTGRES_DB:-pms}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-epms_app} -d ${POSTGRES_DB:-epms}"]
       interval: 5s
       timeout: 5s
       retries: 20
+      start_period: 10s
+    networks:
+      - epms_backend
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 60s
 
   migrate:
-    build: .
+    build:
+      context: .
+    image: epms-api:${EPMS_IMAGE_TAG:-local}
     command: ["alembic", "upgrade", "head"]
     restart: "no"
     environment:
-      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-pms}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-pms}
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-epms_app}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the protected .env file}@db:5432/${POSTGRES_DB:-epms}
     depends_on:
       db:
         condition: service_healthy
+    networks:
+      - epms_backend
+    security_opt:
+      - no-new-privileges:true
 
   api:
-    build: .
+    build:
+      context: .
+    image: epms-api:${EPMS_IMAGE_TAG:-local}
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-pms}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-pms}
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-epms_app}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the protected .env file}@db:5432/${POSTGRES_DB:-epms}
     depends_on:
       migrate:
         condition: service_completed_successfully
-    ports:
-      - "8000:8000"
+    expose:
+      - "8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
       interval: 15s
       timeout: 5s
       retries: 5
+      start_period: 20s
+    networks:
+      - epms_backend
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+
+  nginx:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${EPMS_HTTP_BIND:-0.0.0.0}:80:80"
+    volumes:
+      - ./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - epms_edge
+      - epms_backend
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
-  pms_pgdata:
+  epms_pgdata:
+    name: epms_pgdata
+
+networks:
+  epms_edge:
+    name: epms_edge
+  epms_backend:
+    name: epms_backend
+    internal: true
