@@ -1,30 +1,61 @@
-# Property Management — Independent SaaS Architecture
+# 企业级综合物业管理系统（EPMS）架构
 
-## Product boundary
-Property Management is an independently deployable property operations SaaS. It owns its frontend, backend API, PostgreSQL schema, identity and access control, tenant context, migrations, configuration, observability, backups, release process and operational documentation. It does not import or call Rental or Hotel business modules. Integration is through authenticated versioned APIs or signed events.
+## 产品定位与边界
 
-## Control plane and data plane
-The platform Super Admin is a separate control plane. It owns platform operator identities, tenant registry and lifecycle, plans and entitlements, subscription state, platform-wide audit events, operational health and support workflows. It must not query tenant business tables through ordinary Property APIs.
+Enterprise Property Management System（EPMS）是独立部署的企业级综合物业管理产品。一个平台通过场景模块支持住宅物业、公司宿舍、企业园区、商业物业和出租物业。公司组织、人事员工、宿舍房间、床位分配、入住/调宿/退宿是正式业务范围，不得作为遗留功能删除。
 
-Property tenant databases form the data plane and own projects, buildings, units, owners, residents, fees, invoices, payments, maintenance, notices, access and utilities. Control-plane credentials and tenant credentials are separate. Tenant connection resolution is server-side, allow-listed and audited. A standalone Property deployment may use a local tenant bootstrap adapter without requiring another product runtime or database.
+产品采用统一物业资产核心与场景领域模块相结合的方式。共享项目、楼栋、楼层、单元、人员身份、权限、财务和设施能力；住宅产权、企业员工住宿、商业租户和出租合同分别维护领域模型与生命周期。不得把不同业务关系压缩成一个通用合同或人员类型字段。
 
-## Runtime architecture
-- Python 3.12+; FastAPI; SQLAlchemy 2; PostgreSQL 16+ only.
-- SQLite is not a supported runtime, development or test backend.
-- Alembic is the only schema migration mechanism; application startup never calls Base.metadata.create_all.
-- Compose waits for PostgreSQL readiness, applies migrations, then starts API workers.
-- Stateless API workers; durable idempotent background jobs.
-- Versioned APIs and explicit service/repository boundaries.
-- Containers run non-root; secrets are injected at runtime.
+仓库拥有自己的前端、后端 API、身份权限、PostgreSQL 数据库、迁移、配置、可观测性、备份、发布和运维体系。不依赖其他产品的运行时、业务数据库或代码模块。外部系统只通过认证的版本化 API 或签名事件集成。
 
-## Multi-tenancy
-The target isolation model is database-per-tenant. Tenant selection derives from verified authentication context and a trusted registry. Never trust tenant IDs, database names, hosts or connection strings supplied by a browser. Credentials live in a secret manager or encrypted secret store. Pools are bounded, tenant-scoped and invalidatable. Cross-tenant denial is tested at repository and API layers.
+## 控制平面与业务数据平面
 
-## Identity and authorization
-Property owns tenant-facing authentication and authorization. The platform control plane owns separate Super Admin identities and permissions. Required controls include secure password hashing, short-lived tokens or sessions, refresh rotation, logout/revocation, login throttling, optional MFA, account lifecycle and immutable audit logging. Authorization is enforced server-side.
+平台超级管理员属于独立控制平面，管理平台管理员身份、客户租户注册表与生命周期、产品授权、平台审计、系统健康和受控支持流程。超级管理员不得通过普通物业 API 查询客户业务表。
 
-## Financial invariants
-Money uses integer minor units or fixed-precision NUMERIC. Currency is explicit per tenant and invoice. Payment/refund transitions are transactional and state-machine controlled. Payment records are immutable; corrections use reversals/refunds. Idempotency keys protect invoice generation, payment capture and webhook processing. A transaction hash is evidence, not proof of settlement.
+租户业务数据平面保存客户自己的物业项目、资产、企业组织、部门、员工、业主、住户、宿舍房间与床位、入住记录、费用、账单、收款、维修、公告、门禁、停车和水电数据。平台凭据与租户凭据必须分离。
 
-## Deployment independence
-The repository owns its Dockerfile, Compose, environment contract, health/readiness endpoints, migrations, backup/restore scripts, CI, release notes and upgrade procedure. The existing prototype is retained as a migration source and must not be represented as production-ready while security and domain boundaries are incomplete.
+## 统一资产核心与场景模块
+
+### 统一资产核心
+- 客户组织、物业项目/园区、楼栋、楼层、房屋/单元、公共区域、设施设备。
+- 人员身份及组织归属；产权人、住户、企业员工、承租人等是有独立关系的业务角色。
+- 统一权限、通知、附件、审计、收费、账单和财务流水。
+
+### 场景领域模块
+- 住宅物业：产权关系、业主、住户、物业服务和物业费。
+- 公司宿舍：企业、分公司、部门、员工、宿舍区、宿舍楼、宿舍房间、床位、入住申请、审核、床位分配、调宿、退宿、住宿费用和巡检。
+- 企业园区：企业园区、设施、公共区域、员工服务和运营管理。
+- 商业物业：商铺、办公空间、商业租户、服务收费和设施管理。
+- 出租物业：租赁单元、合同、租金、押金、退租和结算。
+
+宿舍床位必须具备并发安全的唯一占用约束和分配事务；员工离职/退宿流程应撤销对应住宿与门禁授权，并按规则完成费用结算。
+
+## 运行时架构与数据库
+
+- Python 3.12+、FastAPI、SQLAlchemy 2。
+- PostgreSQL 18+ 是唯一支持的数据库。
+- SQLite 不得用于运行、开发、测试或 CI。
+- Alembic 是唯一 schema migration 机制；应用启动禁止调用 `Base.metadata.create_all`。
+- Compose 等待 PostgreSQL readiness，执行迁移后启动 API。
+- API worker 无状态；后台任务持久化、可重试且幂等。
+- 容器非 root 运行；密钥通过运行时安全配置注入。
+
+## 多租户隔离
+
+目标隔离模型为 Database-per-Tenant。租户选择必须来自已验证的身份上下文和可信租户注册表。不得信任浏览器传入的租户 ID、数据库名、主机或连接字符串。数据库凭据独立存储；连接池有界、按租户隔离并可失效。必须测试跨租户拒绝。
+
+## 身份与授权
+
+EPMS 自主管理客户侧身份和 RBAC。平台控制平面拥有独立超级管理员身份与权限。要求安全密码哈希、短期 token/session、refresh rotation、注销和撤销、登录限流、MFA、账户生命周期与不可篡改审计。权限必须在服务端执行。
+
+## 财务不变量
+
+金额使用整数最小货币单位或固定精度 NUMERIC；币种明确记录。账单生成、收款、退款和冲正通过事务与状态机管理。支付记录不可直接覆盖；更正通过退款或冲正完成。幂等键保护周期账单、付款确认和 webhook。交易哈希只是凭证，不等于到账证明。
+
+## 产品授权与客户收费
+
+软件授权/维护费用属于平台商业运营账务；物业管理费、宿舍住宿费、员工水电费、租金及其他服务费属于客户自己的业务账务。两套账务、数据库权限和报表必须隔离。
+
+## 部署独立性
+
+仓库拥有 Dockerfile、Compose、环境配置、健康检查、迁移、备份恢复、CI、发布说明和升级流程。当前原型只是迁移基础，在认证、隔离和领域边界完成前不得标记为生产可用。
