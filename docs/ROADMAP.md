@@ -1,58 +1,67 @@
-# Property Management — Delivery Roadmap
+# 企业级综合物业管理系统（EPMS）重构路线图
 
-## Stage 0 — Repository and prototype audit
-- Inventory all routes, models, transactions, database behavior and tests.
-- Identify legacy rental/company/dormitory concepts that do not belong to Property.
-- Record security and data-integrity findings with file/line evidence.
-- Preserve the current prototype and its data; no destructive schema reset.
+## 阶段 0 — 仓库与原型审计
+- 清点路由、模型、事务、数据库行为、测试和部署配置。
+- 区分统一物业核心与住宅、公司宿舍、企业园区、商业物业、出租物业场景。
+- 识别安全、数据完整性和业务边界问题，记录文件与行号证据。
+- 保留现有原型及数据；禁止破坏性重置。
 
-## Stage 1 — Secure application foundation
-- Establish settings, structured logging, request IDs and error handling.
-- Remove wildcard CORS and configure explicit origins.
-- Remove startup schema creation; introduce Alembic migrations.
-- Add health/live and readiness/database checks.
-- Add non-root container runtime and production-safe environment validation.
-- Add CI for lint, type checks, unit tests and dependency audit.
+## 阶段 1 — PostgreSQL 18+ 与安全基础
+- PostgreSQL 18+ 作为唯一数据库，清除 SQLite 运行、开发、测试、CI 和部署依赖。
+- 统一配置、依赖、Docker、Alembic、测试和文档版本要求。
+- 应用启动禁止自动建表；所有 schema 变更通过 Alembic。
+- 完善日志、请求 ID、错误处理、readiness、密钥管理和非 root 容器。
+- CI 加入 lint、类型检查、真实 PostgreSQL 集成测试和依赖审计。
 
-## Stage 2 — Identity, authorization and tenant isolation
-- Implement authentication, password hashing, session/token lifecycle and rate limits.
-- Implement Property-specific RBAC and object-level authorization.
-- Introduce trusted tenant resolution and database-per-tenant connection management.
-- Add cross-tenant denial and credential isolation tests.
+## 阶段 2 — 超级管理员控制平面
+- 独立平台数据库和超级管理员认证。
+- 平台 RBAC、MFA、登录保护、管理员生命周期。
+- 租户注册、开通、暂停、恢复、归档和审计。
+- 软件授权、授权额度、授权有效期和维护服务管理。
+- 平台数据库与租户业务数据凭据严格分离。
 
-## Stage 3 — Property core domain
-- Projects, buildings, floors, units, common areas.
-- Owners, residents, occupants and relationships.
-- Staff and operational permissions.
-- Audit trail and soft-delete/lifecycle rules.
+## 阶段 3 — 租户隔离与数据库自动化
+- Database-per-Tenant 注册表、数据库自动创建与迁移。
+- 独立数据库角色、凭据安全存储、连接池和连接失效。
+- 租户级备份、恢复、迁移锁和健康监控。
+- 跨租户访问拒绝、租户暂停与凭据轮换测试。
 
-## Stage 4 — Property financial domain
-- Fee schedules and effective dates.
-- Billing periods and idempotent invoice generation.
-- Receipts, partial payments, refunds and reversals.
-- Reconciliation and financial reports.
-- Concurrency and immutable-ledger tests.
+## 阶段 4 — 统一物业资产与组织人员核心
+- 客户组织、物业项目/园区、楼栋、楼层、单元、公共区域和设施。
+- 人员身份、企业组织、部门、员工、业主、住户及关系历史。
+- 角色与对象级权限、审计和生命周期规则。
 
-## Stage 5 — Operations
-- Maintenance requests and work orders.
-- Notices and communications.
-- Utilities and meter readings.
-- Parking, visitors and facilities.
-- External access-control integration contracts.
+## 阶段 5 — 公司宿舍领域（正式核心模块）
+- 企业、分支机构、部门、员工档案和人事同步接口。
+- 宿舍区、宿舍楼、房间、床位、容量与宿舍规则。
+- 入住申请、审核、分配、调宿、续住、退宿和离职联动。
+- 床位并发唯一占用、入住历史、押金/住宿费和费用结算。
+- 宿舍巡检、卫生安全检查、维修、门禁和住宿统计。
 
-## Stage 6 — Product frontend and API completeness
-- Responsive staff console and resident portal.
-- API contract, pagination, filtering and export.
-- Accessibility and localization.
-- End-to-end workflows.
+## 阶段 6 — 住宅、园区、商业与出租场景
+- 住宅产权、业主、住户、物业费和公共区域。
+- 企业园区、设施设备、员工服务和公共空间。
+- 商铺、办公空间、商业租户与服务费用。
+- 出租合同、租金、押金、续约、退租和结算。
 
-## Stage 7 — Production readiness
-- Clean VM install, upgrade and rollback.
-- Tenant backup/restore and restore drills.
-- Load, soak and failure testing.
-- Security review and dependency audit.
-- Operational runbooks and release artifacts.
+## 阶段 7 — 统一财务与运营
+- 计费规则、周期账单、收款、部分付款、退款、冲正和对账。
+- 水电表计、读数、倍率、阶梯费率和费用分摊。
+- 维修请求、工单、公告、门禁、停车、访客和巡检。
+- 并发、幂等、不可变财务流水和完整审计测试。
 
-## Acceptance policy
+## 阶段 8 — 前端与集成
+- 超级管理员端、物业运营端、企业人事/宿舍管理端。
+- 业主端、住户端、员工住宿服务端。
+- 版本化 API、分页、筛选、导出、无障碍和多语言。
+- 企业 HR、门禁、支付和通知系统的受控集成。
 
-A stage is complete only when code, tests, documentation and CI evidence are present. A passing unit suite alone does not establish production readiness. Do not migrate or delete legacy production data without an approved, rehearsed migration and rollback plan.
+## 阶段 9 — 生产验收
+- 全新服务器安装、升级、回滚和版本兼容。
+- 租户级备份恢复演练、负载与故障测试。
+- 安全审计、依赖审计和灾难恢复演练。
+- 运维手册、发布产物和客户部署文档。
+
+## 验收政策
+
+阶段只有在代码、测试、文档和 CI 证据齐全时才算完成。单元测试通过不代表生产验收。未经批准、演练和回滚计划，不得迁移或删除历史生产数据。
