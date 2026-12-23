@@ -1,4 +1,4 @@
-"""Property Management API application entry point."""
+"""Enterprise Property Management System (EPMS) API application entry point."""
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -7,8 +7,13 @@ from app.database import engine
 from app.routers import organizations, rooms, persons, contracts, access, utilities, broadband, payments
 
 app = FastAPI(
-    title="Property Management API",
-    description="Property operations API. PostgreSQL is the only supported database.",
+    title="企业级综合物业管理系统 API",
+    description=(
+        "Enterprise Property Management System (EPMS). "
+        "Supports residential property, corporate dormitories, enterprise campuses, "
+        "commercial property and rental property operations. "
+        "PostgreSQL is the only supported database."
+    ),
     version="1.1.0",
 )
 app.add_middleware(
@@ -21,13 +26,21 @@ for router in (organizations.router, rooms.router, persons.router, contracts.rou
                access.router, utilities.router, broadband.router, payments.router):
     app.include_router(router)
 
+
 @app.get("/", tags=["health"])
 def root():
-    return {"status": "ok", "service": "property-management-system", "database": "postgresql"}
+    return {
+        "status": "ok",
+        "service": "enterprise-property-management-system",
+        "product": "企业级综合物业管理系统",
+        "database": "postgresql",
+    }
+
 
 @app.get("/health/live", tags=["health"])
 def liveness():
     return {"status": "alive"}
+
 
 @app.get("/health/ready", tags=["health"])
 def readiness():
