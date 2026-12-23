@@ -1,47 +1,47 @@
-# Property Management — Independent SaaS
+# 企业级综合物业管理系统（Enterprise Property Management System）
 
-独立部署的物业管理 SaaS。当前仓库保留早期出租房/物业/公司/宿舍 API 原型作为迁移来源；该原型尚不代表完整的生产级物业产品。
+**产品名称：企业级综合物业管理系统**  
+**英文名称：Enterprise Property Management System**  
+**产品简称：EPMS**
 
-## 技术栈
-- Python 3.12、FastAPI、SQLAlchemy 2
-- PostgreSQL 16+（唯一支持的数据库）
-- Alembic 数据库迁移
-- Pytest 集成测试（CI 使用真实 PostgreSQL，不使用 SQLite）
-- Docker Compose
+EPMS 是面向物业运营方、企业客户和资产管理组织的综合物业管理平台。一个系统通过可配置的业务场景，统一管理住宅物业、公司宿舍、企业园区、商业物业及出租物业。公司宿舍和企业员工住宿是正式核心业务场景，不是需要剔除的遗留功能。
 
-SQLite 已从应用运行、开发和测试路径中移除。设置 SQLite DATABASE_URL 会在应用启动时直接报错。
+本仓库是独立产品代码库，拥有自己的前后端、身份权限、数据库、迁移、部署和运维体系。当前仍保留早期业务 API 原型作为重构基础；原型不代表完整的生产级产品。
 
-## 本地启动
-1. 复制 .env.example 为 .env。
-2. 设置足够强的 POSTGRES_PASSWORD，并确保 DATABASE_URL 密码一致。
-3. 执行 docker compose up -d --build。
+## 产品业务范围
 
-Compose 按顺序启动 PostgreSQL、等待健康检查、执行 Alembic 迁移，最后启动 API。
-API: http://localhost:8000
-OpenAPI: http://localhost:8000/docs
-Liveness: /health/live
-Readiness（检查 PostgreSQL 连通性）: /health/ready
+### 统一物业资产核心
+- 物业客户、物业项目、园区、楼栋、楼层、房屋/单元、公共区域和设施设备。
+- 人员、企业组织、部门、业主、住户、员工、承租人及其关系。
+- 统一收费、账单、收款、退款、财务流水和报表。
+- 水电计量、维修工单、公告、门禁、停车、访客和巡检。
 
-## 手动迁移
-执行 alembic upgrade head；使用 alembic current 和 alembic history 检查版本。
-应用启动不再调用 Base.metadata.create_all。所有生产 schema 变更必须通过 Alembic revision 管理。
+### 场景业务模块
+- **住宅物业**：业主、住户、产权关系、物业费和公共区域管理。
+- **公司宿舍**：企业组织、员工档案、宿舍楼、房间、床位、入住申请、分配调宿、退宿、住宿费用和宿舍巡检。
+- **企业园区**：工厂/办公园区、设施、公共区域、企业部门和员工服务。
+- **商业物业**：商铺、写字楼、商业租户、服务费用和设施运营。
+- **出租物业**：出租单元、租赁合同、租金、押金和退租结算。
 
-## 测试
-需要独立 PostgreSQL 测试数据库，数据库名必须包含 test：
-export TEST_DATABASE_URL=postgresql+psycopg2://pms:password@localhost:5432/pms_test
-export DATABASE_URL="$TEST_DATABASE_URL"
-pip install -r requirements.txt
-alembic upgrade head
-pytest -q
+不同场景共享资产、人员、权限和财务基础设施，但保留独立领域模型和业务规则；不得把床位分配、产权关系和租赁合同混成同一套关系。
 
-测试 fixture 会重建测试数据库中的原型表，严禁将 TEST_DATABASE_URL 指向生产数据库。CI 自动启动 PostgreSQL 16。
+## 平台管理边界
 
-## SQLite 原型数据
-切换不会删除或自动覆盖旧 SQLite 文件。已有数据可按 docs/POSTGRESQL_MIGRATION.md 使用受保护的导入脚本：默认只做 dry-run，目标表必须为空，导入在单一事务中执行并核对行数；旧门禁日志中的 unknown 占位外键会转为 NULL。仍须先备份并演练回滚。首次 Alembic revision 只建立 PostgreSQL schema，不自动搬运历史数据。
+- **超级管理员控制平面**：平台管理员、租户生命周期、产品授权、平台审计、数据库运维和系统健康。
+- **客户业务数据平面**：每个客户自己的物业项目、企业员工、业主住户、宿舍入住、账单和运营数据。
+- 平台授权收费与客户向员工/业主/住户收取的费用是两套独立账务。
 
-## 超级管理员与租户边界
-超级管理员属于平台控制平面，负责租户生命周期、套餐/订阅、平台运营人员、平台审计和系统健康。物业客户的项目、房屋、住户、账单和门禁属于 Property 租户数据平面。
-两者使用独立身份边界和数据库凭据。超级管理员不得通过普通物业 API 查询租户业务表；跨租户操作必须经过受审计的控制平面服务和受限租户连接代理。独立部署时 Property 可使用本地租户引导配置，不依赖其他产品运行。
+## 技术栈与数据库标准
 
-## 当前限制
-当前原型业务 API 尚未完成认证/RBAC、租户隔离、完整产权/住户模型、退款对账和真实硬件集成。PostgreSQL 切换与迁移底座完成不等于产品已达到生产验收标准。
+- Python 3.12+、FastAPI、SQLAlchemy 2。
+- PostgreSQL 18+ 为唯一支持的数据库；SQLite 不属于运行、开发或测试后端。
+- Alembic 是唯一数据库结构迁移机制。
+- Docker Compose、Pytest、真实 PostgreSQL 集成测试。
+
+## 当前状态
+
+本仓库仍处于重构和审计阶段。认证/RBAC、Database-per-Tenant、完整企业宿舍业务、完整财务闭环、前端终端和生产运维能力必须逐项实现并验收。不能把目录、文档或原型接口视为生产功能。
+
+## 仓库与数据安全
+
+所有开发只在独立仓库 `Tony855/Property-Management-System` 进行。历史仓库仅可作参考，不作为运行依赖或数据源。数据库结构通过 Alembic 管理；任何历史数据迁移或旧数据文件清理都必须先备份、核验并经过明确批准。
