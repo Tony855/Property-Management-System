@@ -14,11 +14,12 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_DB: pms_test
           POSTGRES_USER: pms
           POSTGRES_PASSWORD: pms_test_password
+          POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
         ports:
           - 5432:5432
         options: >-
@@ -38,7 +39,7 @@ jobs:
           cache-dependency-path: requirements.txt
       - name: Install dependencies
         run: python -m pip install --upgrade pip && pip install -r requirements.txt
-      - name: Validate PostgreSQL migration
+      - name: Validate PostgreSQL 18+ migration
         run: alembic upgrade head
-      - name: Run tests against PostgreSQL
+      - name: Run tests against PostgreSQL 18+
         run: pytest -q

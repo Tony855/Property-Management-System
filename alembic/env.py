@@ -20,6 +20,10 @@ def run_migrations_online():
     connectable = engine_from_config(config.get_section(config.config_ini_section, {}),
                                      prefix="sqlalchemy.", poolclass=pool.NullPool)
     with connectable.connect() as connection:
+        version = connection.dialect.server_version_info
+        if not version or version[0] < 18:
+            detected = ".".join(map(str, version)) if version else "unknown"
+            raise RuntimeError(f"PostgreSQL 18 or newer is required for migrations; detected {detected}")
         context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
         with context.begin_transaction():
             context.run_migrations()

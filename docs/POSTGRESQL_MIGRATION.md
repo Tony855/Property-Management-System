@@ -1,27 +1,19 @@
-# PostgreSQL-only database transition
+# PostgreSQL 18+ database standard
 
-PostgreSQL 16+ is the only supported backend. Application startup rejects SQLite URLs. CI runs Alembic and integration tests against PostgreSQL.
+PostgreSQL 18 or newer is the only supported database engine. Runtime connection initialization and Alembic online migrations reject older major versions. CI and Docker Compose both run PostgreSQL 18.
 
 ## Deployment
-1. Back up any existing SQLite file and verify the backup.
-2. Provision PostgreSQL and a dedicated application database role.
-3. Set DATABASE_URL through the deployment secret store.
-4. Run alembic upgrade head.
-5. Start API workers only after migration succeeds.
-6. Verify /health/ready, row counts and application smoke tests.
+1. Provision PostgreSQL 18+ with a dedicated application role and SCRAM-SHA-256 password authentication.
+2. Set DATABASE_URL through the deployment secret store.
+3. Run alembic upgrade head.
+4. Start API workers only after migrations succeed.
+5. Verify /health/ready, row counts and application smoke tests.
 
-## Importing retained SQLite data
-The initial Alembic revision creates the PostgreSQL schema but does not import old data. A guarded importer is available at scripts/migrate_sqlite_to_postgresql.py. It is dry-run by default, requires the PostgreSQL application tables to be empty, checks source/target column compatibility, copies rows in foreign-key dependency order in one PostgreSQL transaction, and verifies row counts. PostgreSQL foreign keys reject orphaned source records. It never modifies the source SQLite file.
+## Backup and restore
+Use PostgreSQL-native tools such as pg_dump, pg_restore and pg_basebackup. Keep backups encrypted, test restores regularly, and document recovery point and recovery time objectives. Never commit database data directories or production dumps to the source repository.
 
-Example:
-- Set LEGACY_SQLITE_URL to the backed-up SQLite file URL.
-- Set DATABASE_URL to the PostgreSQL destination.
-- Run alembic upgrade head.
-- Run python scripts/migrate_sqlite_to_postgresql.py for a dry run.
-- Review the counts and resolve any schema or data-integrity mismatch.
-- Run python scripts/migrate_sqlite_to_postgresql.py --apply only after approval and backup.
+## Docker data layout
+The official PostgreSQL 18+ image uses /var/lib/postgresql as its volume mount and a major-version-specific data subdirectory. The Compose project uses a dedicated pms_pg18_data volume. Do not mount an older major-version data directory directly into PostgreSQL 18. Use pg_upgrade or logical dump/restore for major-version upgrades.
 
-The importer intentionally refuses schema drift rather than guessing how to map legacy columns. Do not use it as a substitute for a rehearsed production cutover.
-
-## Rollback
-Take a PostgreSQL backup before each release. Do not automatically downgrade production schemas. Keep the pre-cutover SQLite backup read-only until the PostgreSQL dataset is reconciled and accepted.
+## Schema lifecycle
+All schema changes are Alembic revisions. Do not use Base.metadata.create_all in application startup or manually mutate production schemas. Take a verified backup before every production migration; avoid automatic production downgrades.
