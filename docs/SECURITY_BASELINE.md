@@ -1,30 +1,38 @@
-# Security Baseline and Known Prototype Gaps
+# EPMS 安全基线与原型已知缺口
 
-The current repository is an early API prototype, not a production-ready SaaS. The following gaps were confirmed by initial source inspection and are tracked for remediation.
+企业级综合物业管理系统（EPMS）当前仍处于重构阶段，现有 API 是早期原型，不能视为生产就绪。以下为初步审计确认的缺口及必须实施的控制。
 
-## Confirmed gaps
+## 产品领域边界
 
-1. `app/main.py` invokes `Base.metadata.create_all(bind=engine)` at import/startup. This bypasses controlled migration history and can create schema drift.
-2. CORS allows every origin, method and header. Production origins must be explicit and credential behavior must be deliberate.
-3. README explicitly states that application authentication and authorization are not implemented. All business routes therefore require an authentication and authorization layer before production exposure.
-4. The current model combines property, rental, company and dormitory organization types. The Property product must define a narrower property domain and move rental/hotel/company-only behavior out of scope.
-5. Current Docker Compose contains a fixed example database password. Production deployment must require externally supplied secrets and reject known example values.
-6. Current API startup and database wiring do not establish database-per-tenant isolation.
-7. Monetary fields include SQLAlchemy `Float` for room area (appropriate for area), while money uses Numeric in the existing model; business services still require audit for float conversion, rounding, concurrency and payment state transitions.
+EPMS 正式支持住宅物业、公司宿舍、企业园区、商业物业和出租物业。公司组织、部门、员工、宿舍房间、床位、入住分配、调宿、退宿和住宿收费是正式业务领域，不得作为不属于产品范围的遗留逻辑删除。
 
-## Required controls before production
+不同场景共享物业资产、人员身份、权限和财务基础设施，但产权、员工住宿、租赁合同等关系必须保持独立模型和业务规则。
 
-- Authentication and product-specific RBAC.
-- Tenant identity derived from verified server-side context.
-- Database-per-tenant credentials and bounded connection pools.
-- Alembic migrations with forward/rollback strategy.
-- Explicit CORS, trusted proxy and secure cookie configuration.
-- Rate limiting and abuse protection.
-- Object-level access checks and audit trail.
-- Transactional and idempotent financial workflows.
-- Secret management and non-root deployment.
-- Backup encryption, tenant-scoped restore and restore drills.
+## 已确认或待复核的原型缺口
 
-## Handling
+1. 必须确认应用启动不再调用 `Base.metadata.create_all`，数据库结构只由 Alembic 管理。
+2. CORS 必须使用明确来源、方法和请求头白名单。
+3. 所有业务路由在公开部署前必须完成身份认证、RBAC 和对象级授权。
+4. 当前原型的组织类型、人员类型和合同逻辑混合多个业务场景；需要按统一核心与场景领域拆分，不能简单删除 COMPANY 或 DORMITORY。
+5. Docker 部署必须拒绝固定示例密码，并从安全配置注入密钥。
+6. 当前原型尚未实现完整 Database-per-Tenant 隔离。
+7. 财务服务需要持续审计金额精度、并发、幂等、付款状态、退款和冲正。
+8. 宿舍床位分配必须通过数据库约束和事务保证同一床位不能被重复占用；员工离职、退宿与门禁权限撤销必须保持一致。
+9. 平台授权账务与客户物业/宿舍收费账务必须隔离。
 
-Do not expose this prototype to the public internet with write access until the authentication, authorization and tenant isolation gates are implemented. Keep existing data intact while the replacement architecture is developed.
+## 生产上线前必须具备
+
+- 平台超级管理员与租户身份隔离。
+- 租户侧认证、RBAC、对象级访问控制。
+- Database-per-Tenant 凭据和有界连接池。
+- PostgreSQL 18+ 唯一数据库标准与 Alembic 迁移。
+- 显式 CORS、可信代理和安全 Cookie 配置。
+- 登录限流、滥用防护和 MFA。
+- 不可篡改审计、幂等财务工作流。
+- 宿舍床位唯一占用、入住历史和离职退宿联动。
+- 密钥管理、非 root 部署和加密备份。
+- 租户级备份恢复与恢复演练。
+
+## 处理原则
+
+认证、授权和租户隔离完成前，不得向公网开放可写业务接口。重构期间保留现有数据。任何历史数据迁移或文件清理都必须经过备份、数据核验和明确批准。
