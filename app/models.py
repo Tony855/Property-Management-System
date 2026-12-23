@@ -194,9 +194,9 @@ class AccessLog(Base):
     __tablename__ = "access_logs"
 
     id = Column(String(32), primary_key=True, default=gen_id)
-    credential_id = Column(String(32), ForeignKey("access_credentials.id"), nullable=False)
+    credential_id = Column(String(32), ForeignKey("access_credentials.id"), nullable=True)
     room_id = Column(String(32), ForeignKey("rooms.id"), nullable=False)
-    person_id = Column(String(32), ForeignKey("persons.id"), nullable=False)
+    person_id = Column(String(32), ForeignKey("persons.id"), nullable=True)
     action = Column(Enum(AccessAction), nullable=False)
     note = Column(String(200))
     occurred_at = Column(DateTime, default=datetime.utcnow)

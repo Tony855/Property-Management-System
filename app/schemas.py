@@ -108,9 +108,9 @@ class AccessAttempt(BaseModel):
 class AccessLogOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
-    credential_id: str
+    credential_id: Optional[str] = None
     room_id: str
-    person_id: str
+    person_id: Optional[str] = None
     action: AccessAction
     note: Optional[str] = None
     occurred_at: datetime
