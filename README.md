@@ -1,95 +1,47 @@
-# 出租房 / 物业 / 公司 / 宿舍管理系统
+# Property Management — Independent SaaS
 
-面向出租房、物业、公司、宿舍等多种业态的统一管理后台 API,涵盖门禁权限、水电计费、宽带预付费、按人数收费、租金账单与现金/USDT 支付。
-
-货币单位统一为 **USD($)**。
-
-## 功能概览
-
-- **组织管理**:支持物业(property)、出租房(rental)、公司(company)、宿舍(dormitory)四种组织类型
-- **楼栋/房间管理**:支持多楼栋、多房间,设计目标为 **2500 房间** 规模运营级部署
-- **人员管理**:租户、公司员工、宿舍人员,支持 **1000 户 / 20000 人员** 规模,支持按人员数量收费(company / dormitory)
-- **租赁合同**:签约、退租,自动维护房间空置/占用状态
-- **门禁管理**:门禁权限发放/撤销、开门尝试记录(软件层面记录权限与日志,不绑定具体硬件协议,可后续按需对接)
-- **水电管理**:水表/电表登记,按抄表读数自动计算用量与账单金额
-- **宽带预付费**:按带宽(Mbps)套餐包月预付费,支持续费、到期检测
-- **账单与支付**:统一账单模型,支持现金(cash)与 USDT 两种支付方式,USDT 支付强制要求链上交易哈希
-- **按人数收费**:公司/宿舍类型组织按当前在职/在住人数 × 单价自动生成账单
+独立部署的物业管理 SaaS。当前仓库保留早期出租房/物业/公司/宿舍 API 原型作为迁移来源；该原型尚不代表完整的生产级物业产品。
 
 ## 技术栈
+- Python 3.12、FastAPI、SQLAlchemy 2
+- PostgreSQL 16+（唯一支持的数据库）
+- Alembic 数据库迁移
+- Pytest 集成测试（CI 使用真实 PostgreSQL，不使用 SQLite）
+- Docker Compose
 
-- Python 3.12 + FastAPI + SQLAlchemy 2.0
-- PostgreSQL(生产) / SQLite(本地开发与测试默认)
-- Pytest 测试套件(含 2500 房间 / 2000+人员规模压测)
-- Docker / docker-compose 一键部署
+SQLite 已从应用运行、开发和测试路径中移除。设置 SQLite DATABASE_URL 会在应用启动时直接报错。
 
-## 快速开始(本地开发,SQLite)
+## 本地启动
+1. 复制 .env.example 为 .env。
+2. 设置足够强的 POSTGRES_PASSWORD，并确保 DATABASE_URL 密码一致。
+3. 执行 docker compose up -d --build。
 
-```bash
-python3 -m venv venv
-source venv/bin/activate
+Compose 按顺序启动 PostgreSQL、等待健康检查、执行 Alembic 迁移，最后启动 API。
+API: http://localhost:8000
+OpenAPI: http://localhost:8000/docs
+Liveness: /health/live
+Readiness（检查 PostgreSQL 连通性）: /health/ready
+
+## 手动迁移
+执行 alembic upgrade head；使用 alembic current 和 alembic history 检查版本。
+应用启动不再调用 Base.metadata.create_all。所有生产 schema 变更必须通过 Alembic revision 管理。
+
+## 测试
+需要独立 PostgreSQL 测试数据库，数据库名必须包含 test：
+export TEST_DATABASE_URL=postgresql+psycopg2://pms:password@localhost:5432/pms_test
+export DATABASE_URL="$TEST_DATABASE_URL"
 pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
+alembic upgrade head
+pytest -q
 
-访问交互式 API 文档: http://localhost:8000/docs
+测试 fixture 会重建测试数据库中的原型表，严禁将 TEST_DATABASE_URL 指向生产数据库。CI 自动启动 PostgreSQL 16。
 
-## 生产部署(PostgreSQL + Docker）
+## SQLite 原型数据
+切换不会删除或自动覆盖旧 SQLite 文件。若已有真实数据，先备份，再安排独立的数据导入、行数核对、外键检查、金额核对和回滚演练。首次 Alembic revision 只建立 PostgreSQL schema，不自动搬运历史数据。
 
-```bash
-cp .env.example .env   # 按需修改数据库密码
-docker compose up -d --build
-```
+## 超级管理员与租户边界
+超级管理员属于平台控制平面，负责租户生命周期、套餐/订阅、平台运营人员、平台审计和系统健康。物业客户的项目、房屋、住户、账单和门禁属于 Property 租户数据平面。
+两者使用独立身份边界和数据库凭据。超级管理员不得通过普通物业 API 查询租户业务表；跨租户操作必须经过受审计的控制平面服务和受限租户连接代理。独立部署时 Property 可使用本地租户引导配置，不依赖其他产品运行。
 
-默认服务监听 `http://localhost:8000`,数据库密码请务必在 `docker-compose.yml` / `.env` 中修改为强密码后再用于生产环境。
-
-## 运行测试
-
-```bash
-pip install -r requirements.txt
-pytest tests/ -v
-```
-
-测试套件包含:
-- 出租房完整流程(签约→生成账单→现金/USDT 支付→退租)
-- 门禁权限授予/撤销/拒绝场景
-- 宽带预付费订阅与续费(按带宽包月计费)
-- 公司/宿舍按人数收费(含人员离职/退宿后自动从计费人数中剔除)
-- **2500 房间、2000+人员规模数据压测**,验证运营级部署下核心读写路径稳定
-
-## 数据模型简述
-
-| 模块 | 核心表 |
-|---|---|
-| 组织 | `organizations`(物业/公司/宿舍/出租房) |
-| 房产 | `buildings`, `rooms` |
-| 人员 | `persons`, `contracts` |
-| 门禁 | `access_credentials`, `access_logs` |
-| 水电 | `utility_meters`, `utility_readings` |
-| 宽带 | `broadband_plans`, `broadband_subscriptions` |
-| 账单支付 | `invoices`, `payments`, `headcount_billing_records` |
-
-## 主要 API 一览
-
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| POST | `/organizations` | 创建物业/公司/宿舍/出租房组织 |
-| POST | `/buildings` `/rooms` | 创建楼栋/房间 |
-| POST | `/persons` | 创建人员(租户/员工/宿舍人员) |
-| POST | `/contracts` | 签订租赁合同 |
-| POST | `/invoices/rent` | 生成租金账单 |
-| POST | `/access/credentials` | 发放门禁权限 |
-| POST | `/access/attempt` | 模拟一次刷卡/刷码,记录开门成功/拒绝 |
-| POST | `/utilities/meters` | 登记水/电表 |
-| POST | `/utilities/readings` | 提交抄表读数,自动生成水电账单 |
-| POST | `/broadband/plans` | 创建宽带带宽套餐 |
-| POST | `/broadband/subscriptions` | 开通宽带预付费订阅 |
-| POST | `/broadband/subscriptions/{id}/renew` | 续费(现金/USDT) |
-| POST | `/headcount-billing` | 按当前人数生成公司/宿舍管理费账单 |
-| POST | `/payments` | 登记支付(现金/USDT) |
-
-## 安全提示
-
-- `docker-compose.yml` 中的数据库密码仅为示例,生产环境务必修改
-- USDT 支付仅记录链上交易哈希,本系统不托管私钥、不发起链上转账,需自行核对到账
-- 当前版本未内置用户认证/鉴权(登录、角色权限),生产部署前需在网关层或应用层增加身份认证与权限控制
+## 当前限制
+当前原型业务 API 尚未完成认证/RBAC、租户隔离、完整产权/住户模型、退款对账和真实硬件集成。PostgreSQL 切换与迁移底座完成不等于产品已达到生产验收标准。

@@ -1,88 +1,30 @@
 # Property Management — Independent SaaS Architecture
 
 ## Product boundary
+Property Management is an independently deployable property operations SaaS. It owns its frontend, backend API, PostgreSQL schema, identity and access control, tenant context, migrations, configuration, observability, backups, release process and operational documentation. It does not import or call Rental or Hotel business modules. Integration is through authenticated versioned APIs or signed events.
 
-Property Management is an independently deployable property operations SaaS. It owns its frontend, backend API, PostgreSQL schema, identity and access control, tenant context, migrations, configuration, observability, backups, release process, and operational documentation.
+## Control plane and data plane
+The platform Super Admin is a separate control plane. It owns platform operator identities, tenant registry and lifecycle, plans and entitlements, subscription state, platform-wide audit events, operational health and support workflows. It must not query tenant business tables through ordinary Property APIs.
 
-It does not import or call Rental, Hotel, or Super Admin business modules. Platform integration, when introduced, must use versioned authenticated APIs or signed events. The property product remains operable when those other products are unavailable.
-
-## Product scope
-
-- Property portfolios, projects, buildings, floors, units and common areas.
-- Owners, residents, occupants and owner/unit relationships.
-- Property fee rules, billing periods, invoices, receipts, refunds and reconciliation.
-- Maintenance requests, work orders, assignment, SLA and completion evidence.
-- Notices, announcements and resident communications.
-- Access-control credential lifecycle and access event integration boundary.
-- Utility meters, readings and utility charge calculation.
-- Parking, visitor and facility management as separately scoped modules.
-- Staff, roles, permissions, audit events and tenant-level settings.
-
-Rental contracts and hotel reservations are not Property domain entities. Any future cross-product references must be external identifiers with explicit ownership and API contracts.
+Property tenant databases form the data plane and own projects, buildings, units, owners, residents, fees, invoices, payments, maintenance, notices, access and utilities. Control-plane credentials and tenant credentials are separate. Tenant connection resolution is server-side, allow-listed and audited. A standalone Property deployment may use a local tenant bootstrap adapter without requiring another product runtime or database.
 
 ## Runtime architecture
+- Python 3.12+; FastAPI; SQLAlchemy 2; PostgreSQL 16+ only.
+- SQLite is not a supported runtime, development or test backend.
+- Alembic is the only schema migration mechanism; application startup never calls Base.metadata.create_all.
+- Compose waits for PostgreSQL readiness, applies migrations, then starts API workers.
+- Stateless API workers; durable idempotent background jobs.
+- Versioned APIs and explicit service/repository boundaries.
+- Containers run non-root; secrets are injected at runtime.
 
-- Python 3.12+; FastAPI; SQLAlchemy 2; PostgreSQL.
-- Alembic is the only production schema migration mechanism. Application startup must never call `Base.metadata.create_all`.
-- Stateless API workers; background work uses durable jobs and idempotent handlers.
-- API versioning under `/api/v1`.
-- Pydantic request/response schemas; explicit service and repository boundaries.
-- OpenAPI contract and generated API documentation.
-- Docker image runs as a non-root user; secrets are injected at runtime.
-
-## Multi-tenancy and database isolation
-
-The default SaaS isolation model is database-per-tenant. A tenant receives a dedicated PostgreSQL database and database principal. The control-plane integration is an adapter boundary only; the Property application must also support a standalone deployment with locally configured tenant bootstrap.
-
-Tenant selection is derived from verified authentication context and a trusted host/tenant registry. Never trust a tenant ID, database name, host, or connection string supplied by a browser request. Every request must fail closed if tenant resolution or database credential retrieval fails.
-
-Database credentials are stored in a secret manager or encrypted secret store, never in source control or plaintext tenant metadata. Connection pools are bounded, tenant-scoped, invalidatable, and closed on shutdown. Cross-tenant isolation is tested at repository and API layers.
+## Multi-tenancy
+The target isolation model is database-per-tenant. Tenant selection derives from verified authentication context and a trusted registry. Never trust tenant IDs, database names, hosts or connection strings supplied by a browser. Credentials live in a secret manager or encrypted secret store. Pools are bounded, tenant-scoped and invalidatable. Cross-tenant denial is tested at repository and API layers.
 
 ## Identity and authorization
-
-Property owns its authentication and authorization boundary. Roles and permissions are product-specific. Required controls include secure password hashing, short-lived access tokens or server-side sessions, refresh rotation, logout/revocation, login throttling, optional MFA, account lifecycle, and audit logging.
-
-Authorization must be enforced server-side at route and service boundaries. Object access must verify tenant ownership; hiding UI controls is not authorization. Administrative actions require explicit permissions and immutable audit records.
+Property owns tenant-facing authentication and authorization. The platform control plane owns separate Super Admin identities and permissions. Required controls include secure password hashing, short-lived tokens or sessions, refresh rotation, logout/revocation, login throttling, optional MFA, account lifecycle and immutable audit logging. Authorization is enforced server-side.
 
 ## Financial invariants
-
-- Store money as integer minor units or fixed-precision NUMERIC; never binary floating point.
-- Currency is explicit per tenant and invoice. USD is the initial default, not a hard-coded global assumption.
-- Invoice/payment/refund transitions are transactional and state-machine controlled.
-- Payment records are immutable; corrections use reversal/refund records.
-- Idempotency keys protect invoice generation, payment capture and webhook processing.
-- Cash receipt and external stablecoin transfer evidence are separate payment methods. A transaction hash is evidence, not proof of final settlement.
-- Reconciliation must detect overpayment, duplicate payment, orphan transaction and balance mismatch.
+Money uses integer minor units or fixed-precision NUMERIC. Currency is explicit per tenant and invoice. Payment/refund transitions are transactional and state-machine controlled. Payment records are immutable; corrections use reversals/refunds. Idempotency keys protect invoice generation, payment capture and webhook processing. A transaction hash is evidence, not proof of settlement.
 
 ## Deployment independence
-
-The repository owns its Dockerfile, Compose example, environment contract, health/readiness endpoints, migrations, backup/restore scripts, CI, release notes and upgrade procedure. It must be installable without the legacy house-management-system repository.
-
-## Shared infrastructure policy
-
-Only technical primitives may be shared: telemetry conventions, message transport adapters, deployment tooling and API schema utilities. Property business models, repositories, billing rules, permissions and database tables remain owned by this repository. Shared packages must be versioned and optional; a shared service outage must not silently corrupt Property business transactions.
-
-## Repository layout target
-
-```text
-app/
-  api/v1/
-  core/
-  db/
-  domain/
-  repositories/
-  schemas/
-  services/
-  workers/
-alembic/
-tests/
-  unit/
-  integration/
-  security/
-  e2e/
-deploy/
-docs/
-scripts/
-```
-
-The existing prototype is retained as a migration source until the new domain and security boundaries pass regression tests. It must not be represented as production-ready while authentication, tenant isolation and migration safety are incomplete.
+The repository owns its Dockerfile, Compose, environment contract, health/readiness endpoints, migrations, backup/restore scripts, CI, release notes and upgrade procedure. The existing prototype is retained as a migration source and must not be represented as production-ready while security and domain boundaries are incomplete.
