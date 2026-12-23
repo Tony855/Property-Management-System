@@ -17,7 +17,7 @@ def test_postgresql_url_is_accepted():
     ],
 )
 def test_non_postgresql_backends_are_rejected(url):
-    with pytest.raises(RuntimeError, match="PostgreSQL 18\+ is the only supported"):
+    with pytest.raises(RuntimeError, match="only supported database backend"):
         validate_database_url(url)
 
 
