@@ -80,6 +80,13 @@ def main() -> int:
                         batch = [dict(row._mapping) for row in result.fetchmany(args.batch_size)]
                         if not batch:
                             break
+                        if table.name == "access_logs":
+                            # Older prototype rows used fake FK values for unknown cards.
+                            for row in batch:
+                                if row.get("credential_id") == "unknown":
+                                    row["credential_id"] = None
+                                if row.get("person_id") == "unknown":
+                                    row["person_id"] = None
                         target.execute(table.insert(), batch)
 
             mismatches = []

@@ -37,7 +37,7 @@ pytest -q
 测试 fixture 会重建测试数据库中的原型表，严禁将 TEST_DATABASE_URL 指向生产数据库。CI 自动启动 PostgreSQL 16。
 
 ## SQLite 原型数据
-切换不会删除或自动覆盖旧 SQLite 文件。若已有真实数据，先备份，再安排独立的数据导入、行数核对、外键检查、金额核对和回滚演练。首次 Alembic revision 只建立 PostgreSQL schema，不自动搬运历史数据。
+切换不会删除或自动覆盖旧 SQLite 文件。已有数据可按 docs/POSTGRESQL_MIGRATION.md 使用受保护的导入脚本：默认只做 dry-run，目标表必须为空，导入在单一事务中执行并核对行数；旧门禁日志中的 unknown 占位外键会转为 NULL。仍须先备份并演练回滚。首次 Alembic revision 只建立 PostgreSQL schema，不自动搬运历史数据。
 
 ## 超级管理员与租户边界
 超级管理员属于平台控制平面，负责租户生命周期、套餐/订阅、平台运营人员、平台审计和系统健康。物业客户的项目、房屋、住户、账单和门禁属于 Property 租户数据平面。
