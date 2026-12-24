@@ -104,10 +104,7 @@ def test_postgresql_tenant_provisioning_round_trip():
         finally:
             tenant_connection.close()
 
-        # The provisioning role is not a tenant member and must not connect
-        # after the database ACL removes PUBLIC CONNECT.
-        from sqlalchemy.engine import make_url
-
+        # The platform application role has no grant to this tenant database.
         denied_url = make_url(os.environ["PLATFORM_DATABASE_URL"]).set(
             database=database_name
         ).render_as_string(hide_password=False)
