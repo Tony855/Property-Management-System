@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-This document defines the first implementation baseline for a Debian 13 single-server deployment. It is a deployment foundation, not a claim that EPMS is production-ready. The current application remains an early API prototype. Tenant control-plane/data-plane separation, tenant database provisioning, production authentication/RBAC, a background worker, TLS automation, backup/restore automation, and a tested installer are separate acceptance gates.
+This document defines the first implementation baseline for a Debian 13 single-server deployment. It is a deployment foundation, not a claim that EPMS is production-ready. The platform tenant registry, separate platform migration history, PostgreSQL tenant database provisioning CLI, and isolated database credentials now have initial implementations. The current API remains an early prototype and still uses a bootstrap tenant database. Authenticated tenant resolution and request-scoped database routing, production authentication/RBAC, tenant lifecycle APIs, background jobs, TLS automation, backup/restore automation, and a tested installer remain separate acceptance gates.
 
 ## Supported baseline
 
