@@ -94,6 +94,16 @@ def test_postgresql_tenant_provisioning_round_trip():
                 assert int(version) >= 180000
         finally:
             tenant_connection.close()
+
+        # The provisioning role is not a tenant member and must not connect
+        # after the database ACL removes PUBLIC CONNECT.
+        from sqlalchemy.engine import make_url
+
+        denied_url = make_url(admin_url).set(database=database_name).render_as_string(hide_password=False)
+        with pytest.raises(psycopg2.OperationalError):
+            psycopg2.connect(denied_url)
+        finally:
+            tenant_connection.close()
     finally:
         admin_connection = psycopg2.connect(admin_url)
         admin_connection.autocommit = True
