@@ -1,7 +1,7 @@
 """Platform control-plane models, stored separately from tenant business data."""
 from datetime import datetime, timezone
 
-from sqlalchemy import CheckConstraint, Column, DateTime, String, UniqueConstraint
+from sqlalchemy import CheckConstraint, Column, DateTime, String, UniqueConstraint, Index
 
 from app.platform_database import PlatformBase
 
