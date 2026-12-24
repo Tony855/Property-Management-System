@@ -41,11 +41,14 @@ Docker-published ports can interact with host firewall rules in ways that bypass
 ## Environment and secrets
 
 - Copy `.env.example` to a root-owned deployment `.env` outside the repository.
-- Set mode 0600 and generate `POSTGRES_PASSWORD` from a cryptographically secure random generator.
-- The Compose URL construction assumes a hex-only generated password, avoiding URI-reserved characters.
+- Set mode 0600. Generate every database password and `EPMS_TENANT_SECRET_KEY` as 64 hexadecimal characters from a cryptographically secure random generator.
+- Hex-only passwords avoid URI-reserved characters in Compose connection URLs.
 - Never commit `.env`, production credentials, TLS private keys, or backup encryption keys.
-- Do not use built-in fallback database passwords. The application now requires an explicit `DATABASE_URL`.
-- A later installer must create secrets atomically, avoid printing them, and refuse to overwrite existing secrets without an explicit recovery workflow.
+- The PostgreSQL bootstrap superuser credential is available only to the database container; it is not passed to API or provisioning containers.
+- The API receives only the default tenant database credential. The `provisioner` service is behind the opt-in `ops` Compose profile and alone receives the dedicated `CREATEDB`/`CREATEROLE` credential and tenant secret key.
+- Tenant passwords are HMAC-derived from the tenant UUID and `EPMS_TENANT_SECRET_KEY`; the key is critical recovery material. Back it up encrypted and do not rotate it without a coordinated tenant-role password rotation.
+- Do not use built-in fallback database passwords. The application requires an explicit `DATABASE_URL`.
+- A future installer must create secrets atomically, avoid printing them, and refuse to overwrite existing secrets without an explicit recovery workflow.
 
 ## PostgreSQL volume
 
@@ -61,16 +64,25 @@ The current Nginx config is an HTTP bootstrap configuration and does not termina
 5. Test renewal and certificate reload.
 6. Verify trusted proxy headers and secure cookie settings in the application.
 
-## Database topology limitation
+## Platform control plane and tenant databases
 
-The current schema is still a single prototype database. This deployment commit does not pretend that Database-per-Tenant already exists. The next database architecture phase must introduce:
-- a platform control database for super-admin identity, tenant registry, licensing and platform audit;
-- independently provisioned tenant databases;
-- separate platform and tenant database credentials;
-- trusted tenant resolution (never from an untrusted client-supplied database name);
-- tenant-scoped migration, backup, restore, credential rotation and isolation tests.
+The deployment foundation now creates two separate initial databases:
+- `epms_platform`: platform control-plane metadata, owned by `epms_platform_app`;
+- `epms_tenant_default`: the current prototype/business schema, owned by `epms_default_tenant`.
 
-Do not place production customer data into the prototype until these controls and application authorization are implemented.
+A separate `platform_alembic.ini` migration history owns the platform schema. The first platform migration creates `platform_tenants`, including unique tenant slug/database/role identifiers and explicit lifecycle states (`PROVISIONING`, `PENDING_MIGRATION`, `ACTIVE`, `FAILED`, `SUSPENDED`). Tenant business migrations continue to use the existing `alembic.ini` history and are applied independently to each tenant database.
+
+The trusted operations CLI `scripts/provision_tenant.py` creates or resumes a tenant record, allocates database and role names from a UUID (never from client-supplied SQL identifiers), provisions a PostgreSQL 18+ database, restricts database CONNECT/TEMPORARY privileges to its tenant role, applies the tenant Alembic migrations, and only then marks the tenant ACTIVE. Failed provisioning is recorded as FAILED and can be retried; partially created database resources are retained for inspection rather than automatically destroyed.
+
+Run it through the opt-in Compose profile after the base stack and platform migrations are ready:
+
+```bash
+docker compose --profile ops run --rm provisioner --slug acme-cambodia --display-name "Acme Cambodia"
+```
+
+The provisioning account is separate from the platform application account and is not passed into the API container. The tenant master key is used to derive tenant role passwords; losing it prevents the provisioning service from reconstructing those credentials. Key rotation requires an explicit migration of every tenant role password.
+
+**Important remaining limitation:** the current FastAPI routers still use the single default tenant `DATABASE_URL`. This batch creates the control-plane registry and tenant database provisioning foundation, but does not yet implement authenticated tenant resolution or per-request database routing. The default tenant database is a bootstrap workspace, not proof of production multi-tenant isolation. Do not onboard real customer data until the authentication, authorization, tenant-routing, and cross-tenant isolation work is complete.
 
 ## Operational acceptance gates
 
