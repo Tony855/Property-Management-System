@@ -82,33 +82,45 @@ def ensure_tenant_database(tenant_id: str, database_name: str, database_role: st
             cursor.execute("SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = %s",
                            (database_name,))
             existing_owner = cursor.fetchone()
+            provisioner_role = connection.get_dsn_parameters()["user"]
             if existing_owner is None:
                 cursor.execute(
                     sql.SQL("CREATE DATABASE {} OWNER {} ENCODING 'UTF8' TEMPLATE template0").format(
-                        sql.Identifier(database_name), sql.Identifier(database_role)
+                        sql.Identifier(database_name), sql.Identifier(provisioner_role)
                     )
                 )
-            elif existing_owner[0] != database_role:
-                raise RuntimeError("Tenant database exists but is owned by a different role")
+            elif existing_owner[0] != provisioner_role:
+                raise RuntimeError("Tenant database exists but is not owned by the provisioning role")
 
-        tenant_url = build_tenant_database_url(provisioner_url, database_name, database_role, password)
-        tenant_dsn = make_url(tenant_url).set(drivername="postgresql").render_as_string(hide_password=False)
-        tenant_connection = psycopg2.connect(tenant_dsn)
-        tenant_connection.autocommit = True
-        try:
-            with tenant_connection.cursor() as tenant_cursor:
-                tenant_cursor.execute(
-                    sql.SQL("REVOKE CONNECT, TEMPORARY ON DATABASE {} FROM PUBLIC").format(
-                        sql.Identifier(database_name)
-                    )
+            cursor.execute(
+                sql.SQL("REVOKE CONNECT, TEMPORARY ON DATABASE {} FROM PUBLIC").format(
+                    sql.Identifier(database_name)
                 )
-                tenant_cursor.execute(
-                    sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
-                        sql.Identifier(database_name), sql.Identifier(database_role)
+            )
+            cursor.execute(
+                sql.SQL("GRANT CONNECT, CREATE, TEMPORARY ON DATABASE {} TO {}").format(
+                    sql.Identifier(database_name), sql.Identifier(database_role)
+                )
+            )
+
+        # The provisioning role owns the database. Grant only the schema
+        # privileges the tenant application needs to run its own migrations.
+        provisioner_dsn = make_url(provisioner_url).set(
+            database=database_name, drivername="postgresql"
+        ).render_as_string(hide_password=False)
+        tenant_admin_connection = psycopg2.connect(provisioner_dsn)
+        tenant_admin_connection.autocommit = True
+        try:
+            with tenant_admin_connection.cursor() as tenant_admin_cursor:
+                tenant_admin_cursor.execute(
+                    sql.SQL("GRANT USAGE, CREATE ON SCHEMA public TO {}").format(
+                        sql.Identifier(database_role)
                     )
                 )
         finally:
-            tenant_connection.close()
+            tenant_admin_connection.close()
+
+        tenant_url = build_tenant_database_url(provisioner_url, database_name, database_role, password)
         return tenant_url
     finally:
         connection.close()
