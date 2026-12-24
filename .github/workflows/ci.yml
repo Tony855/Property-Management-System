@@ -25,6 +25,8 @@ jobs:
           EPMS_DEFAULT_TENANT_DB: epms_tenant_test
           EPMS_DEFAULT_TENANT_USER: epms_default_tenant
           EPMS_DEFAULT_TENANT_PASSWORD: ci_tenant_password
+      EPMS_DEFAULT_TENANT_DB: epms_tenant_test
+      EPMS_DEFAULT_TENANT_USER: epms_default_tenant
           EPMS_PROVISIONER_USER: epms_provisioner
           EPMS_PROVISIONER_PASSWORD: ci_provisioner_password
         ports:
@@ -64,7 +66,7 @@ jobs:
           PY
       - name: Apply platform and tenant migrations
         run: |
-          alembic -c platform_alembic.ini upgrade head
           alembic upgrade head
+          alembic -c platform_alembic.ini upgrade head
       - name: Run tests against PostgreSQL 18
         run: pytest -q
