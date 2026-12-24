@@ -84,7 +84,8 @@ def test_postgresql_tenant_provisioning_round_trip():
             admin_url,
             os.environ["EPMS_TENANT_SECRET_KEY"],
         )
-        tenant_connection = psycopg2.connect(tenant_url)
+        tenant_dsn = make_url(tenant_url).set(drivername="postgresql").render_as_string(hide_password=False)
+        tenant_connection = psycopg2.connect(tenant_dsn)
         try:
             with tenant_connection.cursor() as cursor:
                 cursor.execute("SELECT current_user, current_database(), current_setting('server_version_num')")
