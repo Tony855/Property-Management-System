@@ -43,12 +43,12 @@ def allocate_tenant_identifiers(tenant_id: str) -> tuple[str, str]:
 def build_tenant_database_url(provisioner_url: str, database_name: str, database_role: str,
                               tenant_password: str) -> str:
     admin = make_url(provisioner_url)
-    return str(admin.set(
+    return admin.set(
         username=database_role,
         password=tenant_password,
         database=database_name,
         drivername="postgresql+psycopg2",
-    ))
+    ).render_as_string(hide_password=False)
 
 
 def ensure_tenant_database(tenant_id: str, database_name: str, database_role: str,
