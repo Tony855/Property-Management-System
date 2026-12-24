@@ -25,7 +25,7 @@ def validate_slug(slug: str) -> str:
 
 
 def derive_tenant_password(tenant_id: str, master_key_hex: str | None = None) -> str:
-    raw = master_key_hex or os.getenv("EPMS_TENANT_SECRET_KEY", "")
+    raw = os.getenv("EPMS_TENANT_SECRET_KEY", "") if master_key_hex is None else master_key_hex
     try:
         key = bytes.fromhex(raw)
     except ValueError as exc:
