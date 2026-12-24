@@ -47,6 +47,9 @@ def readiness():
     try:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
+            version = int(connection.execute(text("SHOW server_version_num")).scalar_one())
+            if version < 180000:
+                raise HTTPException(status_code=503, detail="PostgreSQL 18 or newer is required")
     except SQLAlchemyError as exc:
         raise HTTPException(status_code=503, detail="Database unavailable") from exc
-    return {"status": "ready", "database": "postgresql"}
+    return {"status": "ready", "database": "postgresql", "server_version_num": version}
