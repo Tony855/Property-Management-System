@@ -9,6 +9,7 @@ from app.platform_database import PlatformBase
 class PlatformTenant(PlatformBase):
     __tablename__ = "platform_tenants"
     __table_args__ = (
+        Index("ix_platform_tenants_status", "status"),
         UniqueConstraint("slug", name="uq_platform_tenants_slug"),
         UniqueConstraint("database_name", name="uq_platform_tenants_database_name"),
         UniqueConstraint("database_role", name="uq_platform_tenants_database_role"),
