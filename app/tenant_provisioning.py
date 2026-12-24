@@ -91,7 +91,25 @@ def ensure_tenant_database(tenant_id: str, database_name: str, database_role: st
             elif existing_owner[0] != database_role:
                 raise RuntimeError("Tenant database exists but is owned by a different role")
 
-        return build_tenant_database_url(provisioner_url, database_name, database_role, password)
+        tenant_url = build_tenant_database_url(provisioner_url, database_name, database_role, password)
+        tenant_dsn = make_url(tenant_url).set(drivername="postgresql").render_as_string(hide_password=False)
+        tenant_connection = psycopg2.connect(tenant_dsn)
+        tenant_connection.autocommit = True
+        try:
+            with tenant_connection.cursor() as tenant_cursor:
+                tenant_cursor.execute(
+                    sql.SQL("REVOKE CONNECT, TEMPORARY ON DATABASE {} FROM PUBLIC").format(
+                        sql.Identifier(database_name)
+                    )
+                )
+                tenant_cursor.execute(
+                    sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
+                        sql.Identifier(database_name), sql.Identifier(database_role)
+                    )
+                )
+        finally:
+            tenant_connection.close()
+        return tenant_url
     finally:
         connection.close()
 
