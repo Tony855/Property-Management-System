@@ -23,14 +23,14 @@ SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD
               :'platform_user', :'platform_password') \gexec
 SELECT format('CREATE DATABASE %I OWNER %I ENCODING %L TEMPLATE template0',
               :'platform_db', :'platform_user', 'UTF8') \gexec
-SELECT format('REVOKE CONNECT ON DATABASE %I FROM PUBLIC', :'platform_db') \gexec
+SELECT format('REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC', :'platform_db') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'platform_db', :'platform_user') \gexec
 
 SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L',
               :'tenant_user', :'tenant_password') \gexec
 SELECT format('CREATE DATABASE %I OWNER %I ENCODING %L TEMPLATE template0',
               :'tenant_db', :'tenant_user', 'UTF8') \gexec
-SELECT format('REVOKE CONNECT ON DATABASE %I FROM PUBLIC', :'tenant_db') \gexec
+SELECT format('REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC', :'tenant_db') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'tenant_db', :'tenant_user') \gexec
 
 SELECT format('CREATE ROLE %I LOGIN CREATEDB CREATEROLE NOSUPERUSER PASSWORD %L',
