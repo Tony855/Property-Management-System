@@ -64,15 +64,12 @@ def ensure_tenant_database(tenant_id: str, database_name: str, database_role: st
             if version < 180000:
                 raise RuntimeError(f"PostgreSQL 18+ required; server_version_num={version}")
 
-            cursor.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (database_role,))
-            role_exists = cursor.fetchone() is not None
-            if role_exists:
-                cursor.execute(
-                    sql.SQL("ALTER ROLE {} WITH LOGIN PASSWORD {}").format(
-                        sql.Identifier(database_role), sql.Literal(password)
-                    )
-                )
-            else:
+            cursor.execute("SELECT rolcanlogin FROM pg_roles WHERE rolname = %s", (database_role,))
+            existing_role = cursor.fetchone()
+            role_exists = existing_role is not None
+            if role_exists and not existing_role[0]:
+                raise RuntimeError("Existing tenant database role is not permitted to log in")
+            if not role_exists:
                 cursor.execute(
                     sql.SQL("CREATE ROLE {} WITH LOGIN PASSWORD {}").format(
                         sql.Identifier(database_role), sql.Literal(password)
