@@ -104,7 +104,8 @@ def test_postgresql_tenant_provisioning_round_trip():
         with pytest.raises(psycopg2.OperationalError):
             psycopg2.connect(denied_url)
     finally:
-        admin_connection = psycopg2.connect(admin_url)
+        cleanup_url = os.getenv("PG_BOOTSTRAP_URL", admin_url)
+        admin_connection = psycopg2.connect(cleanup_url)
         admin_connection.autocommit = True
         try:
             with admin_connection.cursor() as cursor:
