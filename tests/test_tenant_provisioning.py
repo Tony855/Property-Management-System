@@ -58,3 +58,50 @@ def test_tenant_url_uses_generated_tenant_credentials():
     assert parsed.username == "epms_r_0123456789abcdef"
     assert parsed.password == "derived_password"
     assert parsed.database == "epms_t_0123456789abcdef"
+
+
+def test_postgresql_tenant_provisioning_round_trip():
+    import os
+
+    import psycopg2
+    from psycopg2 import sql
+
+    import pytest
+
+    admin_url = os.getenv("PG_PROVISIONER_URL")
+    if not admin_url:
+        pytest.skip("PG_PROVISIONER_URL is not configured")
+    tenant_id = str(uuid.uuid4())
+    database_name, database_role = allocate_tenant_identifiers(tenant_id)
+    tenant_url = None
+    try:
+        from app.tenant_provisioning import ensure_tenant_database
+
+        tenant_url = ensure_tenant_database(
+            tenant_id,
+            database_name,
+            database_role,
+            admin_url,
+            os.environ["EPMS_TENANT_SECRET_KEY"],
+        )
+        with psycopg2.connect(tenant_url) as tenant_connection:
+            with tenant_connection.cursor() as cursor:
+                cursor.execute("SELECT current_user, current_database(), current_setting('server_version_num')")
+                current_user, current_database, version = cursor.fetchone()
+                assert current_user == database_role
+                assert current_database == database_name
+                assert int(version) >= 180000
+    finally:
+        admin_connection = psycopg2.connect(admin_url)
+        admin_connection.autocommit = True
+        try:
+            with admin_connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                    "WHERE datname = %s AND pid <> pg_backend_pid()",
+                    (database_name,),
+                )
+                cursor.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(database_name)))
+                cursor.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(database_role)))
+        finally:
+            admin_connection.close()
