@@ -84,13 +84,16 @@ def test_postgresql_tenant_provisioning_round_trip():
             admin_url,
             os.environ["EPMS_TENANT_SECRET_KEY"],
         )
-        with psycopg2.connect(tenant_url) as tenant_connection:
+        tenant_connection = psycopg2.connect(tenant_url)
+        try:
             with tenant_connection.cursor() as cursor:
                 cursor.execute("SELECT current_user, current_database(), current_setting('server_version_num')")
                 current_user, current_database, version = cursor.fetchone()
                 assert current_user == database_role
                 assert current_database == database_name
                 assert int(version) >= 180000
+        finally:
+            tenant_connection.close()
     finally:
         admin_connection = psycopg2.connect(admin_url)
         admin_connection.autocommit = True
