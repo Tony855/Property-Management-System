@@ -84,6 +84,14 @@ def test_postgresql_tenant_provisioning_round_trip():
             admin_url,
             os.environ["EPMS_TENANT_SECRET_KEY"],
         )
+        retry_url = ensure_tenant_database(
+            tenant_id,
+            database_name,
+            database_role,
+            admin_url,
+            os.environ["EPMS_TENANT_SECRET_KEY"],
+        )
+        assert make_url(retry_url).password == make_url(tenant_url).password
         tenant_dsn = make_url(tenant_url).set(drivername="postgresql").render_as_string(hide_password=False)
         tenant_connection = psycopg2.connect(tenant_dsn)
         try:
