@@ -106,7 +106,7 @@ def test_postgresql_tenant_provisioning_round_trip():
 
         # The platform application role has no grant to this tenant database.
         denied_url = make_url(os.environ["PLATFORM_DATABASE_URL"]).set(
-            database=database_name
+            drivername="postgresql", database=database_name
         ).render_as_string(hide_password=False)
         with pytest.raises(psycopg2.OperationalError):
             psycopg2.connect(denied_url)
