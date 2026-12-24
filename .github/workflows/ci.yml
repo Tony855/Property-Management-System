@@ -22,18 +22,8 @@ jobs:
           POSTGRES_DB: postgres
           POSTGRES_USER: epms_bootstrap
           POSTGRES_PASSWORD: ci_bootstrap_password
-          EPMS_PLATFORM_DB: epms_platform
-          EPMS_PLATFORM_USER: epms_platform_app
-          EPMS_PLATFORM_PASSWORD: ci_platform_password
-          EPMS_DEFAULT_TENANT_DB: epms_tenant_test
-          EPMS_DEFAULT_TENANT_USER: epms_default_tenant
-          EPMS_DEFAULT_TENANT_PASSWORD: ci_tenant_password
-          EPMS_PROVISIONER_USER: epms_provisioner
-          EPMS_PROVISIONER_PASSWORD: ci_provisioner_password
         ports:
           - 5432:5432
-        volumes:
-          - ./deploy/postgres/init/01-init-epms.sh:/docker-entrypoint-initdb.d/01-init-epms.sh
         options: >-
           --health-cmd "pg_isready -U epms_bootstrap -d postgres"
           --health-interval 5s
@@ -58,6 +48,52 @@ jobs:
           cache-dependency-path: requirements.txt
       - name: Install dependencies
         run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - name: Initialize isolated PostgreSQL roles and databases
+        run: |
+          python - <<'PY'
+          import psycopg2
+          from psycopg2 import sql
+
+          connection = psycopg2.connect(
+              "postgresql://epms_bootstrap:ci_bootstrap_password@localhost:5432/postgres"
+          )
+          connection.autocommit = True
+          definitions = [
+              ("epms_platform_app", "ci_platform_password", "epms_platform", False),
+              ("epms_default_tenant", "ci_tenant_password", "epms_tenant_test", False),
+              ("epms_provisioner", "ci_provisioner_password", None, True),
+          ]
+          try:
+              with connection.cursor() as cursor:
+                  for role, password, database, provisioner in definitions:
+                      if provisioner:
+                          statement = sql.SQL(
+                              "CREATE ROLE {} LOGIN CREATEDB CREATEROLE NOSUPERUSER PASSWORD {}"
+                          ).format(sql.Identifier(role), sql.Literal(password))
+                      else:
+                          statement = sql.SQL(
+                              "CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD {}"
+                          ).format(sql.Identifier(role), sql.Literal(password))
+                      cursor.execute(statement)
+                      if database:
+                          cursor.execute(
+                              sql.SQL("CREATE DATABASE {} OWNER {} ENCODING 'UTF8' TEMPLATE template0").format(
+                                  sql.Identifier(database), sql.Identifier(role)
+                              )
+                          )
+                          cursor.execute(
+                              sql.SQL("REVOKE CONNECT, TEMPORARY ON DATABASE {} FROM PUBLIC").format(
+                                  sql.Identifier(database)
+                              )
+                          )
+                          cursor.execute(
+                              sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
+                                  sql.Identifier(database), sql.Identifier(role)
+                              )
+                          )
+          finally:
+              connection.close()
+          PY
       - name: Validate PostgreSQL version
         run: |
           python - <<'PY'
