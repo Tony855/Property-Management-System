@@ -23,7 +23,7 @@ def validate_database_url(url: str) -> str:
         raise RuntimeError("DATABASE_URL is not a valid SQLAlchemy URL") from exc
     if parsed.get_backend_name() != "postgresql":
         raise RuntimeError(
-            "PostgreSQL 18+ is the only supported database backend; "
+            "PostgreSQL is the only supported database backend; PostgreSQL 18+ is required. "
             "SQLite and other database backends are not supported."
         )
     return url
