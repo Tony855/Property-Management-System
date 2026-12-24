@@ -95,7 +95,7 @@ def ensure_tenant_database(tenant_id: str, database_name: str, database_role: st
                 )
             )
             cursor.execute(
-                sql.SQL("GRANT CONNECT, CREATE, TEMPORARY ON DATABASE {} TO {}").format(
+                sql.SQL("GRANT CONNECT, TEMPORARY ON DATABASE {} TO {}").format(
                     sql.Identifier(database_name), sql.Identifier(database_role)
                 )
             )
