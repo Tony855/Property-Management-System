@@ -100,33 +100,17 @@ def test_postgresql_tenant_provisioning_round_trip():
         # after the database ACL removes PUBLIC CONNECT.
         from sqlalchemy.engine import make_url
 
-        denied_url = make_url(admin_url).set(database=database_name).render_as_string(hide_password=False)
+        denied_url = make_url(os.environ["PLATFORM_DATABASE_URL"]).set(
+            database=database_name
+        ).render_as_string(hide_password=False)
         with pytest.raises(psycopg2.OperationalError):
             psycopg2.connect(denied_url)
     finally:
-        if tenant_url:
-            owner_dsn = make_url(tenant_url).set(
-                drivername="postgresql", database="postgres"
-            ).render_as_string(hide_password=False)
-            owner_connection = psycopg2.connect(owner_dsn)
-            owner_connection.autocommit = True
-            try:
-                with owner_connection.cursor() as cursor:
-                    cursor.execute(
-                        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-                        "WHERE datname = %s AND pid <> pg_backend_pid()",
-                        (database_name,),
-                    )
-                    cursor.execute(
-                        sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(database_name))
-                    )
-            finally:
-                owner_connection.close()
-
         admin_connection = psycopg2.connect(admin_url)
         admin_connection.autocommit = True
         try:
             with admin_connection.cursor() as cursor:
+                cursor.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(database_name)))
                 cursor.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(database_role)))
         finally:
             admin_connection.close()
