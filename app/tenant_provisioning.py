@@ -9,7 +9,6 @@ import hmac
 import os
 import re
 import uuid
-from urllib.parse import quote
 
 import psycopg2
 from psycopg2 import sql
