@@ -43,6 +43,8 @@ def main() -> int:
 
     factory = create_platform_session_factory()
     session = factory()
+    provisioning_started = False
+    tenant = None
     try:
         tenant = session.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
         if tenant is None:
@@ -59,11 +61,13 @@ def main() -> int:
             session.add(tenant)
             session.commit()
             session.refresh(tenant)
+            provisioning_started = True
         elif tenant.status == "ACTIVE":
             raise RuntimeError(f"Tenant '{slug}' is already ACTIVE; refusing to recreate it")
         else:
             tenant.display_name = display_name
             mark_tenant_state(session, tenant, "PROVISIONING")
+            provisioning_started = True
 
         tenant_url = ensure_tenant_database(
             tenant.id,
@@ -80,14 +84,16 @@ def main() -> int:
             cwd=ROOT,
             env=environment,
             check=True,
+            timeout=900,
         )
+        tenant.schema_revision = "head"
         mark_tenant_state(session, tenant, "ACTIVE")
         print(f"Tenant provisioned: id={tenant.id} slug={tenant.slug} status=ACTIVE")
         print("Database credentials are intentionally not printed.")
         return 0
     except Exception as exc:
         session.rollback()
-        if "tenant" in locals() and tenant is not None:
+        if provisioning_started and tenant is not None:
             try:
                 mark_tenant_state(session, tenant, "FAILED", type(exc).__name__ + ": provisioning failed")
             except Exception:
