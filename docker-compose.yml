@@ -3,13 +3,22 @@ services:
     image: postgres:18-bookworm
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-epms}
-      POSTGRES_USER: ${POSTGRES_USER:-epms_app}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the protected .env file}
+      POSTGRES_DB: postgres
+      POSTGRES_USER: epms_bootstrap
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD in the protected .env file}
+      EPMS_PLATFORM_DB: ${EPMS_PLATFORM_DB:-epms_platform}
+      EPMS_PLATFORM_USER: ${EPMS_PLATFORM_USER:-epms_platform_app}
+      EPMS_PLATFORM_PASSWORD: ${EPMS_PLATFORM_PASSWORD:?Set EPMS_PLATFORM_PASSWORD}
+      EPMS_DEFAULT_TENANT_DB: ${EPMS_DEFAULT_TENANT_DB:-epms_tenant_default}
+      EPMS_DEFAULT_TENANT_USER: ${EPMS_DEFAULT_TENANT_USER:-epms_default_tenant}
+      EPMS_DEFAULT_TENANT_PASSWORD: ${EPMS_DEFAULT_TENANT_PASSWORD:?Set EPMS_DEFAULT_TENANT_PASSWORD}
+      EPMS_PROVISIONER_USER: ${EPMS_PROVISIONER_USER:-epms_provisioner}
+      EPMS_PROVISIONER_PASSWORD: ${EPMS_PROVISIONER_PASSWORD:?Set EPMS_PROVISIONER_PASSWORD}
     volumes:
       - epms_pgdata:/var/lib/postgresql
+      - ./deploy/postgres/init/01-init-epms.sh:/docker-entrypoint-initdb.d/01-init-epms.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-epms_app} -d ${POSTGRES_DB:-epms}"]
+      test: ["CMD-SHELL", "pg_isready -U epms_bootstrap -d postgres"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -24,10 +33,11 @@ services:
     build:
       context: .
     image: epms-api:${EPMS_IMAGE_TAG:-local}
-    command: ["alembic", "upgrade", "head"]
+    command: ["sh", "-c", "alembic -c platform_alembic.ini upgrade head && alembic upgrade head"]
     restart: "no"
     environment:
-      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-epms_app}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the protected .env file}@db:5432/${POSTGRES_DB:-epms}
+      DATABASE_URL: postgresql+psycopg2://${EPMS_DEFAULT_TENANT_USER:-epms_default_tenant}:${EPMS_DEFAULT_TENANT_PASSWORD:?Set EPMS_DEFAULT_TENANT_PASSWORD}@db:5432/${EPMS_DEFAULT_TENANT_DB:-epms_tenant_default}
+      PLATFORM_DATABASE_URL: postgresql+psycopg2://${EPMS_PLATFORM_USER:-epms_platform_app}:${EPMS_PLATFORM_PASSWORD:?Set EPMS_PLATFORM_PASSWORD}@db:5432/${EPMS_PLATFORM_DB:-epms_platform}
     depends_on:
       db:
         condition: service_healthy
@@ -42,7 +52,7 @@ services:
     image: epms-api:${EPMS_IMAGE_TAG:-local}
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-epms_app}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the protected .env file}@db:5432/${POSTGRES_DB:-epms}
+      DATABASE_URL: postgresql+psycopg2://${EPMS_DEFAULT_TENANT_USER:-epms_default_tenant}:${EPMS_DEFAULT_TENANT_PASSWORD:?Set EPMS_DEFAULT_TENANT_PASSWORD}@db:5432/${EPMS_DEFAULT_TENANT_DB:-epms_tenant_default}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -61,6 +71,24 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=64m,mode=1777
+
+  provisioner:
+    profiles: ["ops"]
+    build:
+      context: .
+    image: epms-api:${EPMS_IMAGE_TAG:-local}
+    entrypoint: ["python", "scripts/provision_tenant.py"]
+    environment:
+      PLATFORM_DATABASE_URL: postgresql+psycopg2://${EPMS_PLATFORM_USER:-epms_platform_app}:${EPMS_PLATFORM_PASSWORD:?Set EPMS_PLATFORM_PASSWORD}@db:5432/${EPMS_PLATFORM_DB:-epms_platform}
+      PG_PROVISIONER_URL: postgresql://${EPMS_PROVISIONER_USER:-epms_provisioner}:${EPMS_PROVISIONER_PASSWORD:?Set EPMS_PROVISIONER_PASSWORD}@db:5432/postgres
+      EPMS_TENANT_SECRET_KEY: ${EPMS_TENANT_SECRET_KEY:?Set EPMS_TENANT_SECRET_KEY}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - epms_backend
+    security_opt:
+      - no-new-privileges:true
 
   nginx:
     image: nginx:stable-alpine
