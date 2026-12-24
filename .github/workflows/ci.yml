@@ -16,19 +16,32 @@ jobs:
       postgres:
         image: postgres:18
         env:
-          POSTGRES_DB: epms_test
-          POSTGRES_USER: epms_test
-          POSTGRES_PASSWORD: epms_test_password
+          POSTGRES_DB: postgres
+          POSTGRES_USER: epms_bootstrap
+          POSTGRES_PASSWORD: ci_bootstrap_password
+          EPMS_PLATFORM_DB: epms_platform
+          EPMS_PLATFORM_USER: epms_platform_app
+          EPMS_PLATFORM_PASSWORD: ci_platform_password
+          EPMS_DEFAULT_TENANT_DB: epms_tenant_test
+          EPMS_DEFAULT_TENANT_USER: epms_default_tenant
+          EPMS_DEFAULT_TENANT_PASSWORD: ci_tenant_password
+          EPMS_PROVISIONER_USER: epms_provisioner
+          EPMS_PROVISIONER_PASSWORD: ci_provisioner_password
         ports:
           - 5432:5432
+        volumes:
+          - ./deploy/postgres/init/01-init-epms.sh:/docker-entrypoint-initdb.d/01-init-epms.sh
         options: >-
-          --health-cmd "pg_isready -U epms_test -d epms_test"
+          --health-cmd "pg_isready -U epms_bootstrap -d postgres"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
     env:
-      DATABASE_URL: postgresql+psycopg2://epms_test:epms_test_password@localhost:5432/epms_test
-      TEST_DATABASE_URL: postgresql+psycopg2://epms_test:epms_test_password@localhost:5432/epms_test
+      DATABASE_URL: postgresql+psycopg2://epms_default_tenant:ci_tenant_password@localhost:5432/epms_tenant_test
+      TEST_DATABASE_URL: postgresql+psycopg2://epms_default_tenant:ci_tenant_password@localhost:5432/epms_tenant_test
+      PLATFORM_DATABASE_URL: postgresql+psycopg2://epms_platform_app:ci_platform_password@localhost:5432/epms_platform
+      PG_PROVISIONER_URL: postgresql://epms_provisioner:ci_provisioner_password@localhost:5432/postgres
+      EPMS_TENANT_SECRET_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -49,7 +62,9 @@ jobs:
           assert version >= 180000, f"PostgreSQL 18+ required, got {version}"
           connection.close()
           PY
-      - name: Validate PostgreSQL migration
-        run: alembic upgrade head
-      - name: Run tests against PostgreSQL
+      - name: Apply platform and tenant migrations
+        run: |
+          alembic -c platform_alembic.ini upgrade head
+          alembic upgrade head
+      - name: Run tests against PostgreSQL 18
         run: pytest -q
