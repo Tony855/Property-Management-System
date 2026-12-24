@@ -1,4 +1,6 @@
 """Create the EPMS platform tenant registry."""
+import os
+
 from alembic import op
 import sqlalchemy as sa
 
@@ -30,6 +32,22 @@ def upgrade():
         sa.UniqueConstraint("database_role", name="uq_platform_tenants_database_role"),
     )
     op.create_index("ix_platform_tenants_status", "platform_tenants", ["status"])
+    op.get_bind().execute(
+        sa.text(
+            "INSERT INTO platform_tenants "
+            "(id, slug, display_name, database_name, database_role, status, schema_revision, created_at, updated_at) "
+            "VALUES (:id, :slug, :display_name, :database_name, :database_role, :status, :revision, now(), now())"
+        ),
+        {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "slug": "bootstrap",
+            "display_name": "EPMS Bootstrap Workspace",
+            "database_name": os.getenv("EPMS_DEFAULT_TENANT_DB", "epms_tenant_default"),
+            "database_role": os.getenv("EPMS_DEFAULT_TENANT_USER", "epms_default_tenant"),
+            "status": "ACTIVE",
+            "revision": "head",
+        },
+    )
 
 
 def downgrade():
