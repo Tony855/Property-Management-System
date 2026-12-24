@@ -98,12 +98,13 @@ jobs:
         run: |
           python - <<'PY'
           import os
-          import psycopg2
-          connection = psycopg2.connect(os.environ["DATABASE_URL"])
-          version = connection.server_version
-          print(f"PostgreSQL server_version_num={version}")
-          assert version >= 180000, f"PostgreSQL 18+ required, got {version}"
-          connection.close()
+          from sqlalchemy import create_engine
+          engine = create_engine(os.environ["DATABASE_URL"])
+          with engine.connect() as connection:
+              version = int(connection.exec_driver_sql("SHOW server_version_num").scalar_one())
+              print(f"PostgreSQL server_version_num={version}")
+              assert version >= 180000, f"PostgreSQL 18+ required, got {version}"
+          engine.dispose()
           PY
       - name: Apply tenant and platform migrations
         run: |
