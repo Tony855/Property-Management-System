@@ -62,8 +62,10 @@ def main() -> int:
             session.commit()
             session.refresh(tenant)
             provisioning_started = True
-        elif tenant.status == "ACTIVE":
-            raise RuntimeError(f"Tenant '{slug}' is already ACTIVE; refusing to recreate it")
+        elif tenant.status in {"ACTIVE", "SUSPENDED"}:
+            raise RuntimeError(
+                f"Tenant '{slug}' is {tenant.status}; refusing to provision or reactivate it"
+            )
         else:
             tenant.display_name = display_name
             mark_tenant_state(session, tenant, "PROVISIONING")
