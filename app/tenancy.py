@@ -21,7 +21,7 @@ from app.platform_models import PlatformMembership, PlatformTenant, PlatformUser
 from app.tenant_provisioning import build_tenant_database_url, derive_tenant_password
 
 ALGORITHM = "HS256"
-MAX_TENANT_ENGINES = max(1, int(os.getenv("EPMS_TENANT_ENGINE_CACHE_SIZE", "32")))
+MAX_TENANT_ENGINES = max(1, int(os.getenv("EPMS_TENANT_ENGINE_CACHE_SIZE", "8")))
 _bearer = HTTPBearer(auto_error=False)
 _lock = threading.RLock()
 _engines: OrderedDict[str, tuple[object, sessionmaker]] = OrderedDict()
@@ -131,8 +131,9 @@ def _tenant_session_factory(tenant: PlatformTenant):
         )
         engine = create_engine(
             url, pool_pre_ping=True, pool_recycle=1800,
-            pool_size=max(1, int(os.getenv("EPMS_TENANT_POOL_SIZE", "3"))),
-            max_overflow=max(0, int(os.getenv("EPMS_TENANT_MAX_OVERFLOW", "2"))),
+            pool_size=max(1, int(os.getenv("EPMS_TENANT_POOL_SIZE", "2"))),
+            max_overflow=max(0, int(os.getenv("EPMS_TENANT_MAX_OVERFLOW", "0"))),
+            pool_timeout=30,
         )
         factory = sessionmaker(
             bind=engine, autoflush=False, autocommit=False, expire_on_commit=False
@@ -158,6 +159,16 @@ def get_tenant_db(context: TenantContext = Depends(get_tenant_context)):
         if tenant_db is not None:
             tenant_db.close()
         platform_db.close()
+
+
+def dispose_platform_engine() -> None:
+    """Dispose the lazily-created control-plane engine during graceful shutdown."""
+    global _platform_engine, _platform_factory
+    with _lock:
+        if _platform_engine is not None:
+            _platform_engine.dispose()
+        _platform_engine = None
+        _platform_factory = None
 
 
 def dispose_tenant_engines() -> None:
