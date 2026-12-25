@@ -60,7 +60,7 @@ def test_tenant_url_uses_generated_tenant_credentials():
     assert parsed.database == "epms_t_0123456789abcdef"
 
 
-def test_postgresql_tenant_provisioning_round_trip():
+def test_postgresql_tenant_provisioning_round_trip(monkeypatch):
     import os
 
     import psycopg2
@@ -103,6 +103,21 @@ def test_postgresql_tenant_provisioning_round_trip():
                 assert int(version) >= 180000
         finally:
             tenant_connection.close()
+
+        # A tenant application role must be able to apply the actual schema migrations.
+        from alembic import command
+        from alembic.config import Config
+        from app import database as app_database
+
+        monkeypatch.setattr(app_database, "DATABASE_URL", tenant_url)
+        command.upgrade(Config("alembic.ini"), "head")
+        migrated_connection = psycopg2.connect(tenant_dsn)
+        try:
+            with migrated_connection.cursor() as cursor:
+                cursor.execute("SELECT version_num FROM alembic_version")
+                assert cursor.fetchone()[0]
+        finally:
+            migrated_connection.close()
 
         # The platform application role has no grant to this tenant database.
         denied_url = make_url(os.environ["PLATFORM_DATABASE_URL"]).set(
