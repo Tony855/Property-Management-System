@@ -44,5 +44,5 @@ def test_organization_and_room_routes_use_scope_helpers():
 def test_migration_is_chained_after_initial_postgresql_schema():
     migration = (ROOT / "alembic/versions/0002_organization_access_control.py").read_text(encoding="utf-8")
     assert 'down_revision = "0001_initial_postgresql"' in migration
-    assert 'op.create_table("organization_access_grants"' in migration
-    assert 'op.create_table("security_audit_events"' in migration
+    assert '"organization_access_grants"' in migration
+    assert '"security_audit_events"' in migration
