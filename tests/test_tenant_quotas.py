@@ -36,3 +36,27 @@ def test_unit_quota_blocks_room_creation_at_plan_limit(client):
     second = client.post("/rooms", json={"building_id": building["id"], "code": "102"})
     assert second.status_code == 409
     assert second.json()["detail"]["resource"] == "units"
+
+
+
+def test_member_quota_blocks_creation_at_plan_limit(client):
+    set_test_plan_limits()
+    db = platform_session()
+    try:
+        subscription = db.query(PlatformSubscription).filter_by(tenant_id="test-tenant").one()
+        plan = db.get(SubscriptionPlan, subscription.plan_id)
+        plan.max_users = 1
+        db.commit()
+    finally:
+        db.close()
+
+    first = client.post("/tenant/members", json={
+        "username": "quota-user-one", "password": "StrongPassword!123", "role": "STAFF"
+    })
+    assert first.status_code == 201
+    second = client.post("/tenant/members", json={
+        "username": "quota-user-two", "password": "StrongPassword!456", "role": "VIEWER"
+    })
+    assert second.status_code == 409
+    assert second.json()["detail"]["code"] == "PLAN_QUOTA_EXCEEDED"
+    assert second.json()["detail"]["resource"] == "users"
