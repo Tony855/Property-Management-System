@@ -13,7 +13,7 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from app.tenancy import get_tenant_db
+from app.tenancy import TenantContext, get_tenant_context, get_tenant_db
 from app.main import app
 
 
@@ -39,7 +39,17 @@ def client():
         finally:
             db.close()
 
+    def override_get_tenant_context():
+        return TenantContext(
+            user_id="test-user",
+            tenant_id="test-tenant",
+            tenant_slug="test",
+            tenant_role="TENANT_OWNER",
+            is_platform_super_admin=False,
+        )
+
     app.dependency_overrides[get_tenant_db] = override_get_db
+    app.dependency_overrides[get_tenant_context] = override_get_tenant_context
     from fastapi.testclient import TestClient
     try:
         with TestClient(app) as test_client:
