@@ -57,7 +57,7 @@ def test_access_credentials_and_logs_are_organization_scoped(client):
 
 
 def test_access_credential_rejects_cross_organization_person_room(client):
-    first_org, _, first_room, first_person = _property_fixture(client)
+    _, _, first_room, _ = _property_fixture(client)
     second_org = client.post("/organizations", json={
         "name": "Other organization", "org_type": "property",
     }).json()
@@ -83,3 +83,19 @@ def test_access_attempt_requires_configured_device_secret(client, monkeypatch):
     })
     assert response.status_code == 200
     assert response.json()["action"] == "denied"
+
+
+def test_access_credential_code_is_unique_and_validity_is_ordered(client):
+    _, _, room, person = _property_fixture(client)
+    payload = {
+        "person_id": person["id"], "room_id": room["id"],
+        "credential_code": "ACCESS-UNIQUE-0001",
+    }
+    assert client.post("/access/credentials", json=payload).status_code == 201
+    duplicate = client.post("/access/credentials", json=payload)
+    assert duplicate.status_code == 409
+    invalid_period = client.post("/access/credentials", json={
+        **payload, "credential_code": "ACCESS-INVALID-DATE",
+        "valid_from": "2026-12-26", "valid_to": "2026-12-25",
+    })
+    assert invalid_period.status_code == 422
