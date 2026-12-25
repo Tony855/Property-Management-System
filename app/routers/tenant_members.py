@@ -89,37 +89,32 @@ def create_member(payload: MemberCreate,
             })
 
         user = db.query(PlatformUser).filter_by(username=payload.username).one_or_none()
-        if user is None:
-            user = PlatformUser(
-                id=str(uuid.uuid4()), username=payload.username,
-                password_hash=_passwords.hash(payload.password), is_active=True,
-                is_platform_super_admin=False,
+        if user is not None:
+            # Never attach an existing global identity based only on a caller-
+            # supplied username. That would let a tenant admin seize another
+            # person's account. A verified invitation flow is required instead.
+            raise HTTPException(
+                status_code=409,
+                detail="该账号已存在，必须通过已验证的邀请流程加入当前租户",
             )
-            db.add(user)
-            db.flush()
-        elif not user.is_active:
-            raise HTTPException(status_code=409, detail="该账号已停用，不能加入租户")
-        existing = db.query(PlatformMembership).filter_by(
-            user_id=user.id, tenant_id=context.tenant_id,
-        ).one_or_none()
-        if existing:
-            if existing.is_active:
-                raise HTTPException(status_code=409, detail="该用户已经是当前租户成员")
-            existing.is_active = True
-            existing.role = payload.role
-            membership = existing
-        else:
-            membership = PlatformMembership(
-                id=str(uuid.uuid4()), user_id=user.id,
-                tenant_id=context.tenant_id, role=payload.role, is_active=True,
-            )
-            db.add(membership)
+        user = PlatformUser(
+            id=str(uuid.uuid4()), username=payload.username,
+            password_hash=_passwords.hash(payload.password), is_active=True,
+            is_platform_super_admin=False,
+        )
+        db.add(user)
+        db.flush()
+        membership = PlatformMembership(
+            id=str(uuid.uuid4()), user_id=user.id,
+            tenant_id=context.tenant_id, role=payload.role, is_active=True,
+        )
+        db.add(membership)
 
         db.add(PlatformAuditLog(
             id=uuid.uuid4().hex, actor_user_id=context.user_id,
             tenant_id=context.tenant_id, action="TENANT_MEMBER_CREATED",
             entity_type="membership", entity_id=membership.id,
-            previous_state="INACTIVE" if existing else None,
+            previous_state=None,
             new_state=payload.role,
             details={"username": payload.username, "role": payload.role},
         ))
