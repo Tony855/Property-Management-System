@@ -120,6 +120,11 @@ class PlatformInvoice(PlatformBase):
     paid_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
+    @property
+    def amount_due(self):
+        from decimal import Decimal
+        return (self.total_amount or Decimal("0.00")) - (self.amount_paid or Decimal("0.00"))
+
 
 class PlatformPayment(PlatformBase):
     __tablename__ = "platform_payments"

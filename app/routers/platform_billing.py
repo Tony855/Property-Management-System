@@ -204,6 +204,20 @@ def create_invoice(subscription_id: str, payload: InvoiceCreate,
     return invoice
 
 
+@router.get("/my/subscription")
+def get_my_subscription(context: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_platform_db)):
+    return db.query(PlatformSubscription).filter_by(tenant_id=context.tenant_id).order_by(
+        PlatformSubscription.created_at.desc()
+    ).first()
+
+
+@router.get("/my/invoices")
+def get_my_invoices(context: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_platform_db)):
+    return db.query(PlatformInvoice).filter_by(tenant_id=context.tenant_id).order_by(
+        PlatformInvoice.created_at.desc()
+    ).limit(200).all()
+
+
 @router.get("/invoices")
 def list_invoices(tenant_id: str | None = None, context: TenantContext = Depends(get_tenant_context),
                   db: Session = Depends(get_platform_db)):
@@ -218,10 +232,13 @@ def list_invoices(tenant_id: str | None = None, context: TenantContext = Depends
 def submit_payment(invoice_id: str, payload: PaymentCreate,
                   context: TenantContext = Depends(get_tenant_context),
                   db: Session = Depends(get_platform_db)):
-    require_super_admin(context)
     invoice = db.get(PlatformInvoice, invoice_id)
     if not invoice:
         raise HTTPException(404, "平台账单不存在")
+    if context.is_platform_super_admin:
+        pass
+    elif context.tenant_id != invoice.tenant_id or context.tenant_role not in {"TENANT_OWNER", "TENANT_ADMIN"}:
+        raise HTTPException(403, "无权为该租户提交平台订阅付款")
     try:
         payment = record_payment(db, invoice, payload.amount, payload.method, payload.reference,
                                  payload.idempotency_key, context.user_id)
