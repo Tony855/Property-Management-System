@@ -6,6 +6,8 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 
+from sqlalchemy.dialects.postgresql import JSONB
+
 from app.platform_database import PlatformBase
 
 
@@ -165,5 +167,5 @@ class PlatformAuditLog(PlatformBase):
     entity_id = Column(String(36), nullable=False)
     previous_state = Column(String(24), nullable=True)
     new_state = Column(String(24), nullable=True)
-    details = Column(__import__("sqlalchemy").JSON, nullable=False, default=dict)
+    details = Column(JSONB, nullable=False, default=dict)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))

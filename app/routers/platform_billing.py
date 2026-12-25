@@ -6,6 +6,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from app.platform_billing import decide_payment, money, record_payment, transition_subscription
 from app.platform_models import (
@@ -83,6 +84,12 @@ def create_plan(payload: PlanCreate, context: TenantContext = Depends(get_tenant
     require_super_admin(context)
     plan = SubscriptionPlan(id=uuid.uuid4().hex, **payload.model_dump())
     db.add(plan)
+    db.add(PlatformAuditLog(
+        id=uuid.uuid4().hex, actor_user_id=context.user_id, tenant_id=None,
+        action="SUBSCRIPTION_PLAN_CREATED", entity_type="plan", entity_id=plan.id,
+        previous_state=None, new_state="ACTIVE" if plan.is_active else "INACTIVE",
+        details={"code": plan.code, "monthly_price": str(plan.monthly_price), "max_units": plan.max_units},
+    ))
     try:
         db.commit()
     except Exception:
@@ -99,8 +106,16 @@ def update_plan(plan_id: str, payload: PlanCreate, context: TenantContext = Depe
     plan = db.get(SubscriptionPlan, plan_id)
     if not plan:
         raise HTTPException(404, "订阅套餐不存在")
+    previous = {"is_active": plan.is_active, "monthly_price": str(plan.monthly_price)}
     for key, value in payload.model_dump().items():
         setattr(plan, key, value)
+    db.add(PlatformAuditLog(
+        id=uuid.uuid4().hex, actor_user_id=context.user_id, tenant_id=None,
+        action="SUBSCRIPTION_PLAN_UPDATED", entity_type="plan", entity_id=plan.id,
+        previous_state="ACTIVE" if previous["is_active"] else "INACTIVE",
+        new_state="ACTIVE" if plan.is_active else "INACTIVE",
+        details={"previous": previous, "monthly_price": str(plan.monthly_price), "max_units": plan.max_units},
+    ))
     db.commit()
     db.refresh(plan)
     return plan
@@ -246,6 +261,9 @@ def submit_payment(invoice_id: str, payload: PaymentCreate,
     except ValueError as exc:
         db.rollback()
         raise HTTPException(409, str(exc)) from exc
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "重复付款请求：幂等键已使用") from exc
     except Exception:
         db.rollback()
         raise

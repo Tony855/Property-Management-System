@@ -104,9 +104,23 @@ def upgrade():
     )
     op.create_index("ix_platform_audit_tenant_created", "platform_audit_logs", ["tenant_id", "created_at"])
     op.create_index("ix_platform_audit_entity", "platform_audit_logs", ["entity_type", "entity_id"])
+    op.execute("""
+        CREATE FUNCTION prevent_platform_audit_mutation() RETURNS trigger AS $
+        BEGIN
+            RAISE EXCEPTION 'platform audit log rows are immutable';
+        END;
+        $ LANGUAGE plpgsql
+    """)
+    op.execute("""
+        CREATE TRIGGER platform_audit_logs_immutable
+        BEFORE UPDATE OR DELETE ON platform_audit_logs
+        FOR EACH ROW EXECUTE FUNCTION prevent_platform_audit_mutation()
+    """)
 
 
 def downgrade():
+    op.execute("DROP TRIGGER IF EXISTS platform_audit_logs_immutable ON platform_audit_logs")
+    op.execute("DROP FUNCTION IF EXISTS prevent_platform_audit_mutation()")
     op.drop_index("ix_platform_audit_entity", table_name="platform_audit_logs")
     op.drop_index("ix_platform_audit_tenant_created", table_name="platform_audit_logs")
     op.drop_table("platform_audit_logs")
