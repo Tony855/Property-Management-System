@@ -15,7 +15,7 @@ _passwords = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 class TokenRequest(BaseModel):
     username: str = Field(min_length=1, max_length=254)
-    password: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=72)
     tenant_slug: str = Field(min_length=3, max_length=63)
 
 
