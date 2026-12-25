@@ -13,7 +13,7 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from app.database import get_db
+from app.tenancy import get_tenant_db
 from app.main import app
 
 
@@ -39,7 +39,7 @@ def client():
         finally:
             db.close()
 
-    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_tenant_db] = override_get_db
     from fastapi.testclient import TestClient
     try:
         with TestClient(app) as test_client:
