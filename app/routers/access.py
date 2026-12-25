@@ -2,7 +2,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app import models, schemas
-from app.database import get_db
+from app.tenancy import get_tenant_db as get_db
 
 router = APIRouter(prefix="/access", tags=["门禁管理(权限/开门记录)"])
 
