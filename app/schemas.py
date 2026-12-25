@@ -1,0 +1,242 @@
+from datetime import date, datetime
+from typing import Optional, List
+from pydantic import BaseModel, ConfigDict
+
+from app.models import (
+    OrgType, RoomStatus, PersonType, ContractStatus, MeterType,
+    CredentialStatus, AccessAction, InvoiceType, InvoiceStatus, PaymentMethod
+)
+
+
+# ---------------- Organization ----------------
+class OrganizationCreate(BaseModel):
+    name: str
+    org_type: OrgType
+    address: Optional[str] = None
+    contact_name: Optional[str] = None
+    contact_phone: Optional[str] = None
+    price_per_person: float = 0
+
+
+class OrganizationOut(OrganizationCreate):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    created_at: datetime
+
+
+# ---------------- Building ----------------
+class BuildingCreate(BaseModel):
+    organization_id: str
+    name: str
+    code: Optional[str] = None
+
+
+class BuildingOut(BuildingCreate):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+
+
+# ---------------- Room ----------------
+class RoomCreate(BaseModel):
+    building_id: str
+    code: str
+    floor: Optional[int] = None
+    area_sqm: Optional[float] = None
+    monthly_rent: float = 0
+    status: RoomStatus = RoomStatus.VACANT
+
+
+class RoomOut(RoomCreate):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+
+
+# ---------------- Person ----------------
+class PersonCreate(BaseModel):
+    name: str
+    id_number: Optional[str] = None
+    phone: Optional[str] = None
+    person_type: PersonType = PersonType.TENANT
+    organization_id: Optional[str] = None
+    is_active: bool = True
+
+
+class PersonOut(PersonCreate):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    created_at: datetime
+
+
+# ---------------- Contract ----------------
+class ContractCreate(BaseModel):
+    room_id: str
+    person_id: str
+    start_date: date
+    end_date: Optional[date] = None
+    monthly_rent: float = 0
+    deposit: float = 0
+
+
+class ContractOut(ContractCreate):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    status: ContractStatus
+    created_at: datetime
+
+
+# ---------------- Access control ----------------
+class AccessCredentialCreate(BaseModel):
+    person_id: str
+    room_id: str
+    credential_code: str
+    valid_from: Optional[date] = None
+    valid_to: Optional[date] = None
+
+
+class AccessCredentialOut(AccessCredentialCreate):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    status: CredentialStatus
+    created_at: datetime
+
+
+class AccessAttempt(BaseModel):
+    credential_code: str
+    room_id: str
+
+
+class AccessLogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    credential_id: Optional[str] = None
+    room_id: str
+    person_id: Optional[str] = None
+    action: AccessAction
+    note: Optional[str] = None
+    occurred_at: datetime
+
+
+# ---------------- Utility meters ----------------
+class UtilityMeterCreate(BaseModel):
+    room_id: str
+    meter_type: MeterType
+    meter_no: Optional[str] = None
+    unit_price: float
+    last_reading: float = 0
+
+
+class UtilityMeterOut(UtilityMeterCreate):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+
+
+class UtilityReadingCreate(BaseModel):
+    meter_id: str
+    reading_date: date
+    reading_value: float
+
+
+class UtilityReadingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    meter_id: str
+    reading_date: date
+    reading_value: float
+    consumption: float
+    amount: float
+    invoice_id: Optional[str] = None
+
+
+# ---------------- Broadband ----------------
+class BroadbandPlanCreate(BaseModel):
+    name: str
+    bandwidth_mbps: int
+    monthly_price: float
+
+
+class BroadbandPlanOut(BroadbandPlanCreate):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+
+
+class BroadbandSubscribeRequest(BaseModel):
+    room_id: str
+    plan_id: str
+    start_date: date
+
+
+class BroadbandRenewRequest(BaseModel):
+    months: int = 1
+
+
+class BroadbandSubscriptionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    room_id: str
+    plan_id: str
+    start_date: date
+    paid_until: date
+    is_active: bool
+
+
+# ---------------- Invoice / Payment ----------------
+class InvoiceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    invoice_type: InvoiceType
+    room_id: Optional[str] = None
+    organization_id: Optional[str] = None
+    person_id: Optional[str] = None
+    period: Optional[str] = None
+    description: Optional[str] = None
+    amount_usd: float
+    paid_amount_usd: float
+    status: InvoiceStatus
+    due_date: Optional[date] = None
+    created_at: datetime
+
+
+class PaymentCreate(BaseModel):
+    invoice_id: str
+    amount_usd: float
+    method: PaymentMethod
+    usdt_tx_hash: Optional[str] = None
+    received_by: Optional[str] = None
+    note: Optional[str] = None
+
+
+class PaymentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    invoice_id: str
+    amount_usd: float
+    method: PaymentMethod
+    usdt_tx_hash: Optional[str] = None
+    received_by: Optional[str] = None
+    note: Optional[str] = None
+    paid_at: datetime
+
+
+# ---------------- Headcount billing ----------------
+class HeadcountBillingRequest(BaseModel):
+    organization_id: str
+    period: str  # "2026-06"
+    due_date: Optional[date] = None
+
+
+class HeadcountBillingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    organization_id: str
+    period: str
+    headcount: int
+    price_per_person: float
+    amount_usd: float
+    invoice_id: Optional[str] = None
+    created_at: datetime
+
+
+class RentInvoiceRequest(BaseModel):
+    contract_id: str
+    period: str
+    due_date: Optional[date] = None

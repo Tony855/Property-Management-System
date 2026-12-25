@@ -1,0 +1,131 @@
+services:
+  db:
+    image: postgres:18-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: epms_bootstrap
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD in the protected .env file}
+      EPMS_PLATFORM_DB: ${EPMS_PLATFORM_DB:-epms_platform}
+      EPMS_PLATFORM_USER: ${EPMS_PLATFORM_USER:-epms_platform_app}
+      EPMS_PLATFORM_PASSWORD: ${EPMS_PLATFORM_PASSWORD:?Set EPMS_PLATFORM_PASSWORD}
+      EPMS_DEFAULT_TENANT_DB: ${EPMS_DEFAULT_TENANT_DB:-epms_tenant_default}
+      EPMS_DEFAULT_TENANT_USER: ${EPMS_DEFAULT_TENANT_USER:-epms_default_tenant}
+      EPMS_DEFAULT_TENANT_PASSWORD: ${EPMS_DEFAULT_TENANT_PASSWORD:?Set EPMS_DEFAULT_TENANT_PASSWORD}
+      EPMS_PROVISIONER_USER: ${EPMS_PROVISIONER_USER:-epms_provisioner}
+      EPMS_PROVISIONER_PASSWORD: ${EPMS_PROVISIONER_PASSWORD:?Set EPMS_PROVISIONER_PASSWORD}
+    volumes:
+      - epms_pgdata:/var/lib/postgresql
+      - ./deploy/postgres/init/01-init-epms.sh:/docker-entrypoint-initdb.d/01-init-epms.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U epms_bootstrap -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - epms_backend
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 60s
+
+  migrate:
+    build:
+      context: .
+    image: epms-api:${EPMS_IMAGE_TAG:-local}
+    command: ["sh", "-c", "alembic upgrade head && alembic -c platform_alembic.ini upgrade head"]
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${EPMS_DEFAULT_TENANT_USER:-epms_default_tenant}:${EPMS_DEFAULT_TENANT_PASSWORD:?Set EPMS_DEFAULT_TENANT_PASSWORD}@db:5432/${EPMS_DEFAULT_TENANT_DB:-epms_tenant_default}
+      PLATFORM_DATABASE_URL: postgresql+psycopg2://${EPMS_PLATFORM_USER:-epms_platform_app}:${EPMS_PLATFORM_PASSWORD:?Set EPMS_PLATFORM_PASSWORD}@db:5432/${EPMS_PLATFORM_DB:-epms_platform}
+      EPMS_DEFAULT_TENANT_DB: ${EPMS_DEFAULT_TENANT_DB:-epms_tenant_default}
+      EPMS_DEFAULT_TENANT_USER: ${EPMS_DEFAULT_TENANT_USER:-epms_default_tenant}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - epms_backend
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    build:
+      context: .
+    image: epms-api:${EPMS_IMAGE_TAG:-local}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${EPMS_DEFAULT_TENANT_USER:-epms_default_tenant}:${EPMS_DEFAULT_TENANT_PASSWORD:?Set EPMS_DEFAULT_TENANT_PASSWORD}@db:5432/${EPMS_DEFAULT_TENANT_DB:-epms_tenant_default}
+      PLATFORM_DATABASE_URL: postgresql+psycopg2://${EPMS_PLATFORM_USER:-epms_platform_app}:${EPMS_PLATFORM_PASSWORD:?Set EPMS_PLATFORM_PASSWORD}@db:5432/${EPMS_PLATFORM_DB:-epms_platform}
+      EPMS_TENANT_SECRET_KEY: ${EPMS_TENANT_SECRET_KEY:?Set EPMS_TENANT_SECRET_KEY}
+      EPMS_JWT_SECRET_KEY: ${EPMS_JWT_SECRET_KEY:?Set EPMS_JWT_SECRET_KEY}
+      EPMS_TENANT_ENGINE_CACHE_SIZE: 8
+      EPMS_TENANT_POOL_SIZE: 2
+      EPMS_TENANT_MAX_OVERFLOW: 0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - epms_backend
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+
+  provisioner:
+    profiles: ["ops"]
+    build:
+      context: .
+    image: epms-api:${EPMS_IMAGE_TAG:-local}
+    entrypoint: ["python", "scripts/provision_tenant.py"]
+    environment:
+      PLATFORM_DATABASE_URL: postgresql+psycopg2://${EPMS_PLATFORM_USER:-epms_platform_app}:${EPMS_PLATFORM_PASSWORD:?Set EPMS_PLATFORM_PASSWORD}@db:5432/${EPMS_PLATFORM_DB:-epms_platform}
+      PG_PROVISIONER_URL: postgresql://${EPMS_PROVISIONER_USER:-epms_provisioner}:${EPMS_PROVISIONER_PASSWORD:?Set EPMS_PROVISIONER_PASSWORD}@db:5432/postgres
+      EPMS_TENANT_SECRET_KEY: ${EPMS_TENANT_SECRET_KEY:?Set EPMS_TENANT_SECRET_KEY}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - epms_backend
+    security_opt:
+      - no-new-privileges:true
+
+  nginx:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${EPMS_HTTP_BIND:-0.0.0.0}:80:80"
+    volumes:
+      - ./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - epms_edge
+      - epms_backend
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  epms_pgdata:
+    name: epms_pgdata
+
+networks:
+  epms_edge:
+    name: epms_edge
+  epms_backend:
+    name: epms_backend
+    internal: true
