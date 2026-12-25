@@ -85,3 +85,52 @@ def test_tenant_engine_cache_is_bounded_and_disposes_evicted_pool(monkeypatch):
         assert created[2].disposed is False
     finally:
         tenancy.dispose_tenant_engines()
+
+
+def test_user_without_tenant_membership_is_denied(monkeypatch):
+    monkeypatch.setenv("EPMS_JWT_SECRET_KEY", "s" * 48)
+    user_id, tenant_id = str(uuid.uuid4()), str(uuid.uuid4())
+    token = tenancy.issue_access_token(user_id, tenant_id)
+
+    class FakeQuery:
+        def filter(self, *_args):
+            return self
+        def one_or_none(self):
+            return None
+
+    class FakeDB:
+        def get(self, model, _identity):
+            if model.__name__ == "PlatformUser":
+                return SimpleNamespace(id=user_id, is_active=True, is_platform_super_admin=False)
+            return SimpleNamespace(id=tenant_id, slug="tenant-a", status="ACTIVE")
+        def query(self, _model):
+            return FakeQuery()
+
+    with pytest.raises(HTTPException) as error:
+        tenancy.resolve_tenant_context(token, FakeDB())
+    assert error.value.status_code == 403
+
+
+def test_membership_context_is_bound_to_signed_tenant_claim(monkeypatch):
+    monkeypatch.setenv("EPMS_JWT_SECRET_KEY", "s" * 48)
+    user_id, tenant_id = str(uuid.uuid4()), str(uuid.uuid4())
+    token = tenancy.issue_access_token(user_id, tenant_id)
+
+    class FakeQuery:
+        def filter(self, *_args):
+            return self
+        def one_or_none(self):
+            return SimpleNamespace(role="TENANT_ADMIN", is_active=True)
+
+    class FakeDB:
+        def get(self, model, _identity):
+            if model.__name__ == "PlatformUser":
+                return SimpleNamespace(id=user_id, is_active=True, is_platform_super_admin=False)
+            return SimpleNamespace(id=tenant_id, slug="tenant-a", status="ACTIVE")
+        def query(self, _model):
+            return FakeQuery()
+
+    context = tenancy.resolve_tenant_context(token, FakeDB())
+    assert context.user_id == user_id
+    assert context.tenant_id == tenant_id
+    assert context.tenant_role == "TENANT_ADMIN"
