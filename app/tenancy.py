@@ -163,6 +163,8 @@ def enforce_tenant_role(context: TenantContext, method: str, path: str) -> None:
     )
     if sensitive_write:
         allowed = {"TENANT_OWNER", "TENANT_ADMIN", "PROPERTY_MANAGER"}
+    if "/access-grants" in path:
+        allowed = {"TENANT_OWNER", "TENANT_ADMIN"}
     if role not in allowed:
         raise HTTPException(status_code=403, detail="Insufficient tenant role for this operation")
 
