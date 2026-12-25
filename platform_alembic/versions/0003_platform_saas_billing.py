@@ -109,7 +109,7 @@ def upgrade():
         BEGIN
             RAISE EXCEPTION 'platform audit log rows are immutable';
         END;
-        $$
+        $$ LANGUAGE plpgsql
     """)
     op.execute("""
         CREATE TRIGGER platform_audit_logs_immutable
