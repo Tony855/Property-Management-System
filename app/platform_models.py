@@ -65,7 +65,12 @@ class PlatformMembership(PlatformBase):
 
 class SubscriptionPlan(PlatformBase):
     __tablename__ = "subscription_plans"
-    __table_args__ = (UniqueConstraint("code", name="uq_subscription_plans_code"),)
+    __table_args__ = (
+        UniqueConstraint("code", name="uq_subscription_plans_code"),
+        CheckConstraint("monthly_price > 0", name="ck_subscription_plans_price_positive"),
+        CheckConstraint("annual_discount_percent >= 0 AND annual_discount_percent <= 50", name="ck_subscription_plans_discount"),
+        CheckConstraint("max_units > 0 AND max_buildings >= 0 AND max_users >= 0 AND max_devices >= 0", name="ck_subscription_plans_quotas"),
+    )
     id = Column(String(36), primary_key=True)
     code = Column(String(40), nullable=False)
     name = Column(String(100), nullable=False)
@@ -86,6 +91,7 @@ class PlatformSubscription(PlatformBase):
         CheckConstraint("billing_cycle IN ('MONTHLY','ANNUAL')", name="ck_platform_subscriptions_cycle"),
         CheckConstraint("grace_days BETWEEN 0 AND 90", name="ck_platform_subscriptions_grace_days"),
         Index("ix_platform_subscriptions_tenant", "tenant_id"),
+        Index("uq_platform_subscription_live_tenant", "tenant_id", unique=True, postgresql_where=__import__("sqlalchemy").text("status <> 'CANCELLED'")),
     )
     id = Column(String(36), primary_key=True)
     tenant_id = Column(String(36), ForeignKey("platform_tenants.id", ondelete="RESTRICT"), nullable=False)

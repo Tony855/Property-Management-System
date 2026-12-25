@@ -52,6 +52,9 @@ def transition_subscription(db, subscription, new_status: str, actor_id: str, re
 
 def record_payment(db, invoice: PlatformInvoice, amount, method: str, reference: str,
                    idempotency_key: str, actor_id: str):
+    invoice = db.execute(
+        select(PlatformInvoice).where(PlatformInvoice.id == invoice.id).with_for_update()
+    ).scalar_one()
     value = money(amount)
     if value > invoice.amount_due:
         raise ValueError("付款金额不能超过账单未付金额")
@@ -79,6 +82,9 @@ def record_payment(db, invoice: PlatformInvoice, amount, method: str, reference:
 
 
 def decide_payment(db, payment: PlatformPayment, approve: bool, actor_id: str, reason: str = ""):
+    payment = db.execute(
+        select(PlatformPayment).where(PlatformPayment.id == payment.id).with_for_update()
+    ).scalar_one()
     if payment.status != "PENDING":
         raise ValueError("只有待审核付款可以审批")
     invoice = db.execute(
