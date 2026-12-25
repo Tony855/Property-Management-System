@@ -105,11 +105,11 @@ def upgrade():
     op.create_index("ix_platform_audit_tenant_created", "platform_audit_logs", ["tenant_id", "created_at"])
     op.create_index("ix_platform_audit_entity", "platform_audit_logs", ["entity_type", "entity_id"])
     op.execute("""
-        CREATE FUNCTION prevent_platform_audit_mutation() RETURNS trigger AS $
+        CREATE FUNCTION prevent_platform_audit_mutation() RETURNS trigger AS $$
         BEGIN
             RAISE EXCEPTION 'platform audit log rows are immutable';
         END;
-        $ LANGUAGE plpgsql
+        $$
     """)
     op.execute("""
         CREATE TRIGGER platform_audit_logs_immutable
