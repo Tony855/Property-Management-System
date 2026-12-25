@@ -38,6 +38,7 @@ jobs:
       EPMS_DEFAULT_TENANT_DB: epms_tenant_test
       EPMS_DEFAULT_TENANT_USER: epms_default_tenant
       EPMS_TENANT_SECRET_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      EPMS_JWT_SECRET_KEY: 89abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
 
     steps:
       - uses: actions/checkout@v4
