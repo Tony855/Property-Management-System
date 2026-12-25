@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app import models, schemas, billing
-from app.database import get_db
+from app.tenancy import get_tenant_db as get_db
 
 router = APIRouter(prefix="/broadband", tags=["宽带预付费(按带宽包月)"])
 
@@ -59,8 +59,7 @@ def subscription_status(sub_id: str, db: Session = Depends(get_db)):
     if not sub:
         raise HTTPException(404, "订阅不存在")
     expired = billing.check_broadband_expired(sub)
-    if expired and sub.is_active:
-        sub.is_active = False
-        db.commit()
-    return {"id": sub.id, "paid_until": sub.paid_until, "is_active": sub.is_active,
-            "expired": expired}
+    # GET is observational only. Expiry state transitions belong to a scheduled
+    # lifecycle job or an explicit command, never to a read request.
+    return {"id": sub.id, "paid_until": sub.paid_until,
+            "is_active": bool(sub.is_active and not expired), "expired": expired}
