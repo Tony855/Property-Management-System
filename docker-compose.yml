@@ -55,6 +55,12 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg2://${EPMS_DEFAULT_TENANT_USER:-epms_default_tenant}:${EPMS_DEFAULT_TENANT_PASSWORD:?Set EPMS_DEFAULT_TENANT_PASSWORD}@db:5432/${EPMS_DEFAULT_TENANT_DB:-epms_tenant_default}
+      PLATFORM_DATABASE_URL: postgresql+psycopg2://${EPMS_PLATFORM_USER:-epms_platform_app}:${EPMS_PLATFORM_PASSWORD:?Set EPMS_PLATFORM_PASSWORD}@db:5432/${EPMS_PLATFORM_DB:-epms_platform}
+      EPMS_TENANT_SECRET_KEY: ${EPMS_TENANT_SECRET_KEY:?Set EPMS_TENANT_SECRET_KEY}
+      EPMS_JWT_SECRET_KEY: ${EPMS_JWT_SECRET_KEY:?Set EPMS_JWT_SECRET_KEY}
+      EPMS_TENANT_ENGINE_CACHE_SIZE: 32
+      EPMS_TENANT_POOL_SIZE: 3
+      EPMS_TENANT_MAX_OVERFLOW: 2
     depends_on:
       migrate:
         condition: service_completed_successfully
