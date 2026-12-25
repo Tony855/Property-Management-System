@@ -16,7 +16,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from app.tenancy import TenantContext, get_tenant_context, get_tenant_db, platform_session
-from app.platform_models import PlatformTenant, PlatformSubscription, SubscriptionPlan
+from app.platform_models import PlatformTenant, PlatformSubscription, SubscriptionPlan, PlatformDevice
 from app.main import app
 
 
@@ -95,6 +95,7 @@ def client():
         engine.dispose()
         cleanup = platform_session()
         try:
+            cleanup.query(PlatformDevice).filter_by(tenant_id=tenant_id).delete()
             cleanup.query(PlatformSubscription).filter_by(id=subscription_id).delete()
             cleanup.query(SubscriptionPlan).filter_by(id=plan_id).delete()
             cleanup.query(PlatformTenant).filter_by(id=tenant_id).delete()
