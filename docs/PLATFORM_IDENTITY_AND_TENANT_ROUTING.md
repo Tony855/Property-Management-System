@@ -19,14 +19,12 @@ After the platform Alembic migration has completed, create a platform user
 interactively (the password is not accepted on the command line):
 
 ```bash
-docker compose run --rm --no-deps \
-  -e PLATFORM_DATABASE_URL="$PLATFORM_DATABASE_URL" \
-  epms-api python scripts/create_platform_user.py \
+docker compose run --rm --no-deps api python scripts/create_platform_user.py \
   --username platform-admin --super-admin
 ```
 
-The command must run in an environment that can reach PostgreSQL and has the
-platform database URL configured. Keep the JWT signing key and tenant master
+The `api` Compose service supplies the platform database URL and reaches
+PostgreSQL on the private backend network. Keep the JWT signing key and tenant master
 key in the protected deployment secret store; never commit real values.
 
 ## Token and tenant connection behavior
