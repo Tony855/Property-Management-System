@@ -10,7 +10,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from sqlalchemy import create_engine
@@ -145,7 +145,33 @@ def _tenant_session_factory(tenant: PlatformTenant):
         return factory
 
 
-def get_tenant_db(context: TenantContext = Depends(get_tenant_context)):
+def enforce_tenant_role(context: TenantContext, method: str, path: str) -> None:
+    """Apply a deny-by-default write policy to every tenant business endpoint."""
+    if context.is_platform_super_admin:
+        return
+    method = method.upper()
+    if method in {"GET", "HEAD", "OPTIONS"}:
+        return
+    role = context.tenant_role
+    allowed = {"TENANT_OWNER", "TENANT_ADMIN", "PROPERTY_MANAGER", "STAFF"}
+    sensitive_write = (
+        path.startswith("/payments")
+        or path.startswith("/invoices")
+        or path.startswith("/headcount-billing")
+        or (path.startswith("/broadband/subscriptions") and method not in {"GET", "HEAD", "OPTIONS"})
+        or path.startswith("/access/credentials")
+    )
+    if sensitive_write:
+        allowed = {"TENANT_OWNER", "TENANT_ADMIN", "PROPERTY_MANAGER"}
+    if role not in allowed:
+        raise HTTPException(status_code=403, detail="Insufficient tenant role for this operation")
+
+
+def get_tenant_db(
+    request: Request,
+    context: TenantContext = Depends(get_tenant_context),
+):
+    enforce_tenant_role(context, request.method, request.url.path)
     platform_db = platform_session()
     tenant_db = None
     try:
