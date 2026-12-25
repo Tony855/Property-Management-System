@@ -104,6 +104,7 @@ class PlatformSubscription(PlatformBase):
     current_period_start = Column(__import__("sqlalchemy").Date, nullable=False)
     current_period_end = Column(__import__("sqlalchemy").Date, nullable=False)
     grace_days = Column(__import__("sqlalchemy").Integer, nullable=False, default=7)
+    grace_started_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 

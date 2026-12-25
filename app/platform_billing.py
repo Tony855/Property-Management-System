@@ -2,7 +2,7 @@
 
 All records in this module belong to platform_control_db, never a tenant database.
 """
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 from fastapi import HTTPException
@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.platform_models import (
     PlatformAuditLog, PlatformInvoice, PlatformPayment, PlatformSubscription,
-    SubscriptionPlan,
+    SubscriptionPlan, PlatformTenant,
 )
 
 SUBSCRIPTION_TRANSITIONS = {
@@ -39,6 +39,14 @@ def transition_subscription(db, subscription, new_status: str, actor_id: str, re
     if new_status not in SUBSCRIPTION_TRANSITIONS.get(old_status, set()):
         raise ValueError(f"不允许订阅状态从 {old_status} 变更为 {new_status}")
     subscription.status = new_status
+    if new_status == "GRACE_PERIOD" and subscription.grace_started_at is None:
+        subscription.grace_started_at = datetime.now(timezone.utc)
+    if new_status in {"ACTIVE", "SUSPENDED"}:
+        tenant = db.execute(
+            select(PlatformTenant).where(PlatformTenant.id == subscription.tenant_id).with_for_update()
+        ).scalar_one_or_none()
+        if tenant and tenant.status in {"ACTIVE", "SUSPENDED"}:
+            tenant.status = "SUSPENDED" if new_status == "SUSPENDED" else "ACTIVE"
     subscription.updated_at = datetime.now(timezone.utc)
     db.add(PlatformAuditLog(
         id=__import__("uuid").uuid4().hex, actor_user_id=actor_id,
@@ -99,6 +107,19 @@ def decide_payment(db, payment: PlatformPayment, approve: bool, actor_id: str, r
             invoice.amount_paid = invoice.total_amount
             invoice.status = "PAID"
             invoice.paid_at = datetime.now(timezone.utc)
+            subscription = db.execute(
+                select(PlatformSubscription).where(
+                    PlatformSubscription.id == invoice.subscription_id
+                ).with_for_update()
+            ).scalar_one()
+            subscription.current_period_start = invoice.period_start
+            subscription.current_period_end = invoice.period_end
+            subscription.grace_started_at = None
+            if subscription.status != "ACTIVE":
+                transition_subscription(
+                    db, subscription, "ACTIVE", actor_id,
+                    f"Invoice {invoice.id} fully paid and approved",
+                )
         else:
             invoice.status = "OPEN"
     else:
@@ -114,3 +135,56 @@ def decide_payment(db, payment: PlatformPayment, approve: bool, actor_id: str, r
         details={"reason": reason[:500], "invoice_id": invoice.id},
     ))
     return payment
+
+
+def next_lifecycle_status(subscription, overdue_invoice, now):
+    """Return one deterministic lifecycle transition; at most one step per scheduler pass."""
+    today = now.date()
+    if subscription.status in {"ACTIVE", "TRIAL"}:
+        expired_trial = subscription.status == "TRIAL" and subscription.current_period_end < today
+        overdue = overdue_invoice is not None and overdue_invoice.due_date < today
+        expired_period = subscription.status == "ACTIVE" and subscription.current_period_end < today
+        if expired_trial or overdue or expired_period:
+            return "PAST_DUE"
+    elif subscription.status == "PAST_DUE":
+        return "GRACE_PERIOD"
+    elif subscription.status == "GRACE_PERIOD":
+        started = subscription.grace_started_at
+        if started and started + timedelta(days=subscription.grace_days) <= now:
+            return "SUSPENDED"
+    return None
+
+
+def run_subscription_lifecycle(db, now=None, actor_id="system"):
+    """Idempotent, row-locked lifecycle sweep. Run from a daily scheduler or admin endpoint."""
+    now = now or datetime.now(timezone.utc)
+    today = now.date()
+    subscriptions = db.execute(
+        select(PlatformSubscription)
+        .where(PlatformSubscription.status.in_(("TRIAL", "ACTIVE", "PAST_DUE", "GRACE_PERIOD")))
+        .order_by(PlatformSubscription.id)
+        .with_for_update(skip_locked=True)
+    ).scalars().all()
+    changed = []
+    for subscription in subscriptions:
+        overdue_invoice = db.execute(
+            select(PlatformInvoice)
+            .where(
+                PlatformInvoice.subscription_id == subscription.id,
+                PlatformInvoice.status.in_(("OPEN", "OVERDUE")),
+                PlatformInvoice.due_date < today,
+            )
+            .order_by(PlatformInvoice.due_date)
+            .limit(1)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if overdue_invoice and overdue_invoice.status == "OPEN":
+            overdue_invoice.status = "OVERDUE"
+        target = next_lifecycle_status(subscription, overdue_invoice, now)
+        if target:
+            transition_subscription(
+                db, subscription, target, actor_id,
+                "Automated subscription lifecycle evaluation",
+            )
+            changed.append({"subscription_id": subscription.id, "from": target if False else None, "to": target})
+    return {"evaluated": len(subscriptions), "changed": changed, "as_of": now.isoformat()}
