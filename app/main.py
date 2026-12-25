@@ -3,8 +3,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+
 from app.database import engine
-from app.routers import organizations, rooms, persons, contracts, access, utilities, broadband, payments
+from app.routers import (
+    access, auth, broadband, contracts, organizations, payments, persons, rooms, utilities,
+)
 
 app = FastAPI(
     title="企业级综合物业管理系统 API",
@@ -14,7 +17,7 @@ app = FastAPI(
         "commercial property and rental property operations. "
         "PostgreSQL is the only supported database."
     ),
-    version="1.1.0",
+    version="1.2.0",
 )
 app.add_middleware(
     CORSMiddleware,
@@ -22,8 +25,10 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
 )
-for router in (organizations.router, rooms.router, persons.router, contracts.router,
-               access.router, utilities.router, broadband.router, payments.router):
+for router in (
+    auth.router, organizations.router, rooms.router, persons.router, contracts.router,
+    access.router, utilities.router, broadband.router, payments.router,
+):
     app.include_router(router)
 
 
