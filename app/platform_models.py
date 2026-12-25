@@ -109,6 +109,28 @@ class PlatformSubscription(PlatformBase):
     updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
 
+class PlatformDevice(PlatformBase):
+    """Tenant-bound device identity and lifecycle, kept in the platform control database."""
+    __tablename__ = "platform_devices"
+    __table_args__ = (
+        UniqueConstraint("device_uid", name="uq_platform_devices_device_uid"),
+        CheckConstraint("status IN ('ACTIVE', 'INACTIVE', 'UNBOUND')", name="ck_platform_devices_status"),
+        Index("ix_platform_devices_tenant_status", "tenant_id", "status"),
+    )
+    id = Column(String(36), primary_key=True)
+    tenant_id = Column(String(36), ForeignKey("platform_tenants.id", ondelete="RESTRICT"), nullable=False)
+    device_uid = Column(String(128), nullable=False)
+    device_type = Column(String(40), nullable=False)
+    name = Column(String(120), nullable=False)
+    status = Column(String(16), nullable=False, default="ACTIVE")
+    properties = Column(JSONB, nullable=False, default=dict)
+    activated_at = Column(DateTime(timezone=True), nullable=True)
+    last_seen_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc),
+                         onupdate=lambda: datetime.now(timezone.utc))
+
+
 class PlatformInvoice(PlatformBase):
     __tablename__ = "platform_invoices"
     __table_args__ = (
