@@ -182,9 +182,10 @@ def run_subscription_lifecycle(db, now=None, actor_id="system"):
             overdue_invoice.status = "OVERDUE"
         target = next_lifecycle_status(subscription, overdue_invoice, now)
         if target:
+            old_status = subscription.status
             transition_subscription(
                 db, subscription, target, actor_id,
                 "Automated subscription lifecycle evaluation",
             )
-            changed.append({"subscription_id": subscription.id, "from": target if False else None, "to": target})
+            changed.append({"subscription_id": subscription.id, "from": old_status, "to": target})
     return {"evaluated": len(subscriptions), "changed": changed, "as_of": now.isoformat()}
