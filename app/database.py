@@ -2,7 +2,9 @@
 import os
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
+
+from app.postgresql import require_postgresql_18
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import declarative_base, sessionmaker
 
@@ -39,6 +41,8 @@ engine = create_engine(
     pool_timeout=30,
     future=True,
 )
+event.listen(engine, "engine_connect", require_postgresql_18)
+
 SessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,

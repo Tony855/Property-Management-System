@@ -70,6 +70,7 @@ def test_tenant_engine_cache_is_bounded_and_disposes_evicted_pool(monkeypatch):
         return engine
 
     monkeypatch.setattr(tenancy, "create_engine", fake_engine)
+    monkeypatch.setattr(tenancy.event, "listen", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(tenancy, "sessionmaker", lambda **_kwargs: (lambda: None))
     tenancy.dispose_tenant_engines()
     try:

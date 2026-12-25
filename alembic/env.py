@@ -1,6 +1,7 @@
 from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
+from app.postgresql import require_postgresql_18
 from app.database import DATABASE_URL, Base
 from app import models  # noqa: F401
 
@@ -20,6 +21,7 @@ def run_migrations_online():
     connectable = engine_from_config(config.get_section(config.config_ini_section, {}),
                                      prefix="sqlalchemy.", poolclass=pool.NullPool)
     with connectable.connect() as connection:
+        require_postgresql_18(connection)
         context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
         with context.begin_transaction():
             context.run_migrations()
