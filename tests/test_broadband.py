@@ -19,10 +19,19 @@ def test_broadband_subscribe_and_renew(client):
     assert status_before["is_active"] is False
 
     invoice = client.post(f"/broadband/subscriptions/{sub['id']}/renew", json={
-        "months": 2, "method": "usdt", "usdt_tx_hash": "0xbroadband001",
+        "months": 2,
     }).json()
     assert invoice["amount_usd"] == 30.00  # 15 * 2
-    assert invoice["status"] == "paid"
+    assert invoice["status"] == "unpaid"
+
+    status_pending = client.get(f"/broadband/subscriptions/{sub['id']}/status").json()
+    assert status_pending["is_active"] is False
+
+    payment = client.post("/payments", json={
+        "invoice_id": invoice["id"], "amount_usd": 30.00,
+        "method": "usdt", "usdt_tx_hash": "0xbroadband001",
+    })
+    assert payment.status_code == 200
 
     status_after = client.get(f"/broadband/subscriptions/{sub['id']}/status").json()
     assert status_after["is_active"] is True
@@ -43,6 +52,7 @@ def test_broadband_upgrade_plan_pricing(client):
     }).json()
 
     invoice = client.post(f"/broadband/subscriptions/{sub['id']}/renew", json={
-        "months": 1, "method": "cash",
+        "months": 1,
     }).json()
     assert invoice["amount_usd"] == 35.00
+    assert invoice["status"] == "unpaid"
