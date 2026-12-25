@@ -13,7 +13,9 @@ from datetime import datetime, timedelta, timezone
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
+
+from app.postgresql import require_postgresql_18
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.platform_database import create_platform_engine
@@ -135,6 +137,7 @@ def _tenant_session_factory(tenant: PlatformTenant):
             max_overflow=max(0, int(os.getenv("EPMS_TENANT_MAX_OVERFLOW", "0"))),
             pool_timeout=30,
         )
+        event.listen(engine, "engine_connect", require_postgresql_18)
         factory = sessionmaker(
             bind=engine, autoflush=False, autocommit=False, expire_on_commit=False
         )

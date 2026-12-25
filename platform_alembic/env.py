@@ -4,6 +4,8 @@ import os
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from app.postgresql import require_postgresql_18
+
 from app.platform_database import PlatformBase, platform_database_url
 from app import platform_models  # noqa: F401
 
@@ -34,6 +36,7 @@ def run_migrations_online():
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
+        require_postgresql_18(connection)
         context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
         with context.begin_transaction():
             context.run_migrations()
