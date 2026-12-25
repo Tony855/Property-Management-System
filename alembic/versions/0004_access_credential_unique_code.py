@@ -2,7 +2,7 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0004_access_credential_unique_code"
+revision = "0004_access_credential_code"
 down_revision = "0003_tenant_billing_integrity"
 branch_labels = None
 depends_on = None
@@ -17,7 +17,7 @@ def upgrade():
     if duplicates:
         raise RuntimeError(
             "Duplicate access credential codes exist; resolve duplicates before applying "
-            "0004_access_credential_unique_code."
+            "0004_access_credential_code."
         )
     op.create_unique_constraint(
         "uq_access_credentials_code", "access_credentials", ["credential_code"]
