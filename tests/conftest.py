@@ -44,11 +44,15 @@ def client():
             database_name="epms_test_tenant", database_role="epms_test_tenant",
             status="ACTIVE",
         ))
+        # Explicitly flush referenced rows before inserting dependent records.
+        # The fixture uses independent ORM models without relationship() mappings.
+        platform_db.flush()
         platform_db.add(SubscriptionPlan(
             id=plan_id, code=f"test-{uuid.uuid4().hex[:12]}", name="Test Plan",
             monthly_price=10, annual_discount_percent=0, max_units=10000,
             max_buildings=10000, max_users=10000, max_devices=10000, is_active=True,
         ))
+        platform_db.flush()
         platform_db.add(PlatformSubscription(
             id=subscription_id, tenant_id=tenant_id, plan_id=plan_id,
             status="ACTIVE", billing_cycle="MONTHLY",
