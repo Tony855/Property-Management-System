@@ -270,6 +270,8 @@ class Invoice(Base):
     description = Column(String(300))
     amount_usd = Column(Numeric(12, 2), nullable=False)
     paid_amount_usd = Column(Numeric(12, 2), nullable=False, default=0)
+    broadband_subscription_id = Column(String(32), ForeignKey("broadband_subscriptions.id"), nullable=True)
+    broadband_service_months = Column(Integer, nullable=True)
     status = Column(Enum(InvoiceStatus), default=InvoiceStatus.UNPAID)
     due_date = Column(Date)
     created_at = Column(DateTime, default=datetime.utcnow)

@@ -47,8 +47,7 @@ def renew(sub_id: str, payload: schemas.BroadbandRenewRequest, db: Session = Dep
         raise HTTPException(400, "续费月数必须 >= 1")
     try:
         return billing.renew_broadband(
-            db, sub, payload.months, payload.method,
-            payload.usdt_tx_hash, payload.received_by)
+            db, sub, payload.months)
     except ValueError as e:
         raise HTTPException(400, str(e))
 

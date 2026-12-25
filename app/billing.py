@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from dateutil.relativedelta import relativedelta
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models
@@ -78,13 +79,12 @@ def subscribe_broadband(db: Session, room_id: str, plan_id: str, start_date: dat
     return sub
 
 
-def renew_broadband(db: Session, sub: models.BroadbandSubscription, months: int,
-                     method: models.PaymentMethod, usdt_tx_hash: str = None,
-                     received_by: str = None) -> models.Invoice:
-    """预付费续费:生成账单并立即视为待支付;支付登记后延长 paid_until。"""
+def renew_broadband(db: Session, sub: models.BroadbandSubscription, months: int) -> models.Invoice:
+    """Create an unpaid renewal invoice; activation occurs only after full payment."""
+    if months < 1:
+        raise ValueError("续费月数必须 >= 1")
     plan = sub.plan
     amount = round2(D(plan.monthly_price) * months)
-
     invoice = models.Invoice(
         invoice_type=models.InvoiceType.BROADBAND,
         room_id=sub.room_id,
@@ -92,26 +92,10 @@ def renew_broadband(db: Session, sub: models.BroadbandSubscription, months: int,
         description=f"宽带续费 {plan.name}({plan.bandwidth_mbps}Mbps) x {months} 月",
         amount_usd=amount,
         due_date=sub.paid_until,
+        broadband_subscription_id=sub.id,
+        broadband_service_months=months,
     )
     db.add(invoice)
-    db.flush()
-
-    payment = models.Payment(
-        invoice_id=invoice.id,
-        amount_usd=amount,
-        method=method,
-        usdt_tx_hash=usdt_tx_hash,
-        received_by=received_by,
-    )
-    db.add(payment)
-
-    invoice.paid_amount_usd = amount
-    invoice.status = models.InvoiceStatus.PAID
-
-    base = sub.paid_until if sub.paid_until >= date.today() else date.today()
-    sub.paid_until = base + relativedelta(months=months)
-    sub.is_active = True
-
     db.commit()
     db.refresh(invoice)
     return invoice
@@ -148,6 +132,12 @@ def create_rent_invoice(db: Session, contract: models.Contract, period: str,
 
 def create_headcount_invoice(db: Session, organization: models.Organization, period: str,
                               due_date: date = None) -> models.HeadcountBillingRecord:
+    existing = db.query(models.HeadcountBillingRecord).filter(
+        models.HeadcountBillingRecord.organization_id == organization.id,
+        models.HeadcountBillingRecord.period == period,
+    ).one_or_none()
+    if existing:
+        raise ValueError("该组织本计费周期已生成账单")
     headcount = db.query(models.Person).filter(
         models.Person.organization_id == organization.id,
         models.Person.is_active.is_(True),
@@ -175,7 +165,11 @@ def create_headcount_invoice(db: Session, organization: models.Organization, per
         invoice_id=invoice.id,
     )
     db.add(record)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ValueError("该组织本计费周期已生成账单") from exc
     db.refresh(record)
     return record
 
@@ -187,34 +181,48 @@ def create_headcount_invoice(db: Session, organization: models.Organization, per
 def register_payment(db: Session, invoice: models.Invoice, amount_usd: Decimal,
                       method: models.PaymentMethod, usdt_tx_hash: str = None,
                       received_by: str = None, note: str = None) -> models.Payment:
-    if invoice.status in (models.InvoiceStatus.PAID, models.InvoiceStatus.VOID):
+    """Lock the invoice row to prevent concurrent overpayment and duplicate settlement."""
+    locked_invoice = db.query(models.Invoice).filter(
+        models.Invoice.id == invoice.id
+    ).with_for_update().populate_existing().one_or_none()
+    if locked_invoice is None:
+        raise ValueError("账单不存在")
+    if locked_invoice.status in (models.InvoiceStatus.PAID, models.InvoiceStatus.VOID):
         raise ValueError("账单已结清或已作废,无法继续支付")
     if method == models.PaymentMethod.USDT and not usdt_tx_hash:
         raise ValueError("USDT 支付必须提供链上交易哈希 usdt_tx_hash")
-
-    remaining = D(invoice.amount_usd) - D(invoice.paid_amount_usd)
+    remaining = D(locked_invoice.amount_usd) - D(locked_invoice.paid_amount_usd)
     amount_usd = D(amount_usd)
     if amount_usd <= 0:
         raise ValueError("支付金额必须大于 0")
     if amount_usd > remaining:
         raise ValueError(f"支付金额(${amount_usd})超过应付余额(${remaining})")
-
     payment = models.Payment(
-        invoice_id=invoice.id,
-        amount_usd=round2(amount_usd),
-        method=method,
-        usdt_tx_hash=usdt_tx_hash,
-        received_by=received_by,
-        note=note,
+        invoice_id=locked_invoice.id, amount_usd=round2(amount_usd), method=method,
+        usdt_tx_hash=usdt_tx_hash, received_by=received_by, note=note,
     )
     db.add(payment)
-
-    invoice.paid_amount_usd = round2(D(invoice.paid_amount_usd) + D(amount_usd))
-    if invoice.paid_amount_usd >= invoice.amount_usd:
-        invoice.status = models.InvoiceStatus.PAID
-    else:
-        invoice.status = models.InvoiceStatus.PARTIALLY_PAID
-
-    db.commit()
+    try:
+        db.flush()
+        locked_invoice.paid_amount_usd = round2(D(locked_invoice.paid_amount_usd) + amount_usd)
+        if locked_invoice.paid_amount_usd >= locked_invoice.amount_usd:
+            locked_invoice.status = models.InvoiceStatus.PAID
+            if (locked_invoice.invoice_type == models.InvoiceType.BROADBAND
+                    and locked_invoice.broadband_subscription_id
+                    and locked_invoice.broadband_service_months):
+                sub = db.query(models.BroadbandSubscription).filter(
+                    models.BroadbandSubscription.id == locked_invoice.broadband_subscription_id
+                ).with_for_update().one()
+                base = sub.paid_until if sub.paid_until >= date.today() else date.today()
+                sub.paid_until = base + relativedelta(months=locked_invoice.broadband_service_months)
+                sub.is_active = True
+        else:
+            locked_invoice.status = models.InvoiceStatus.PARTIALLY_PAID
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        if method == models.PaymentMethod.USDT:
+            raise ValueError("该 USDT 交易哈希已登记，禁止重复入账") from exc
+        raise
     db.refresh(payment)
     return payment

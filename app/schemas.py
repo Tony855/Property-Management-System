@@ -167,9 +167,6 @@ class BroadbandSubscribeRequest(BaseModel):
 
 class BroadbandRenewRequest(BaseModel):
     months: int = 1
-    method: PaymentMethod
-    usdt_tx_hash: Optional[str] = None
-    received_by: Optional[str] = None
 
 
 class BroadbandSubscriptionOut(BaseModel):
