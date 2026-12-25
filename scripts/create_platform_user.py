@@ -14,8 +14,8 @@ parser.add_argument("--username", required=True)
 parser.add_argument("--super-admin", action="store_true")
 args = parser.parse_args()
 password = getpass.getpass("New password (minimum 12 characters): ")
-if len(password) < 12:
-    raise SystemExit("Password must contain at least 12 characters")
+if len(password) < 12 or len(password.encode("utf-8")) > 72:
+    raise SystemExit("Password must contain 12-72 UTF-8 bytes")
 factory = create_platform_session_factory()
 db = factory()
 try:
