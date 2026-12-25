@@ -32,11 +32,11 @@ def create_building(payload: schemas.BuildingCreate, db: Session = Depends(get_d
 
 @router.get("/buildings", response_model=list[schemas.BuildingOut])
 def list_buildings(db: Session = Depends(get_db), context: TenantContext = Depends(get_tenant_context)):
-    q = db.query(models.Building)
+    query = db.query(models.Building)
     allowed = accessible_organization_ids(db, context)
     if allowed is not None:
-        q = q.filter(models.Building.organization_id.in_(allowed))
-    return q.all()
+        query = query.filter(models.Building.organization_id.in_(allowed))
+    return query.all()
 
 
 @router.post("/rooms", response_model=schemas.RoomOut)
@@ -69,15 +69,19 @@ def create_room(payload: schemas.RoomCreate, db: Session = Depends(get_db),
 @router.get("/rooms", response_model=list[schemas.RoomOut])
 def list_rooms(building_id: str | None = None, status: models.RoomStatus | None = None,
                db: Session = Depends(get_db), context: TenantContext = Depends(get_tenant_context)):
-    q = db.query(models.Room).join(models.Building, models.Room.building_id == models.Building.id)
+    query = db.query(models.Room).join(models.Building, models.Room.building_id == models.Building.id)
     allowed = accessible_organization_ids(db, context)
     if allowed is not None:
-        q = q.filter(models.Building.organization_id.in_(allowed))
+        query = query.filter(models.Building.organization_id.in_(allowed))
     if building_id:
-        q = q.filter(models.Room.building_id == building_id)
+        building = db.get(models.Building, building_id)
+        if not building:
+            raise HTTPException(404, "楼栋不存在")
+        require_organization_access(db, context, building.organization_id)
+        query = query.filter(models.Room.building_id == building_id)
     if status:
-        q = q.filter(models.Room.status == status)
-    return q.all()
+        query = query.filter(models.Room.status == status)
+    return query.all()
 
 
 @router.get("/rooms/{room_id}", response_model=schemas.RoomOut)
