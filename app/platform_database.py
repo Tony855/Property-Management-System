@@ -22,7 +22,8 @@ def platform_database_url() -> str:
 
 
 def create_platform_engine(url: str | None = None):
-    return create_engine(url or platform_database_url(), pool_pre_ping=True, pool_recycle=1800)
+    return create_engine(url or platform_database_url(), pool_pre_ping=True, pool_recycle=1800,
+                         pool_size=2, max_overflow=1, pool_timeout=30)
 
 
 def create_platform_session_factory(url: str | None = None):
