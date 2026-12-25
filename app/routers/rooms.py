@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.access_control import accessible_organization_ids, require_organization_access
+from app.quotas import acquire_tenant_quota, ensure_quota_available
 from app.tenancy import TenantContext, get_tenant_context, get_tenant_db as get_db
 
 router = APIRouter(tags=["楼栋与房间"])
@@ -14,11 +15,19 @@ def create_building(payload: schemas.BuildingCreate, db: Session = Depends(get_d
     require_organization_access(db, context, payload.organization_id, write=True)
     if not db.get(models.Organization, payload.organization_id):
         raise HTTPException(404, "组织不存在")
-    b = models.Building(**payload.model_dump())
-    db.add(b)
-    db.commit()
-    db.refresh(b)
-    return b
+    quota = acquire_tenant_quota(context, "buildings")
+    try:
+        ensure_quota_available(quota, db.query(models.Building).count())
+        building = models.Building(**payload.model_dump())
+        db.add(building)
+        db.commit()
+        db.refresh(building)
+        quota.close(commit=True)
+        return building
+    except Exception:
+        db.rollback()
+        quota.close(commit=False)
+        raise
 
 
 @router.get("/buildings", response_model=list[schemas.BuildingOut])
@@ -41,11 +50,20 @@ def create_room(payload: schemas.RoomCreate, db: Session = Depends(get_db),
         building_id=payload.building_id, code=payload.code).first()
     if existing:
         raise HTTPException(400, "该楼栋下房号已存在")
-    r = models.Room(**payload.model_dump())
-    db.add(r)
-    db.commit()
-    db.refresh(r)
-    return r
+
+    quota = acquire_tenant_quota(context, "units")
+    try:
+        ensure_quota_available(quota, db.query(models.Room).count())
+        room = models.Room(**payload.model_dump())
+        db.add(room)
+        db.commit()
+        db.refresh(room)
+        quota.close(commit=True)
+        return room
+    except Exception:
+        db.rollback()
+        quota.close(commit=False)
+        raise
 
 
 @router.get("/rooms", response_model=list[schemas.RoomOut])
