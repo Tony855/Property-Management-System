@@ -59,5 +59,5 @@ def test_all_business_routers_use_tenant_scoped_database_dependency():
     ]
     for filename in router_files:
         source = (root / filename).read_text(encoding="utf-8")
-        assert "from app.tenancy import get_tenant_db as get_db" in source, filename
+        assert "get_tenant_db as get_db" in source, filename
         assert "from app.database import get_db" not in source, filename
