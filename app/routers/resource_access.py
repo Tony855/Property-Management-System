@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.access_control import ADMIN_ROLES, OrganizationAccessGrant, SecurityAuditEvent
-from app.tenancy import TenantContext, get_tenant_context, get_tenant_db
+from app.platform_models import PlatformMembership, PlatformUser
+from app.tenancy import TenantContext, get_tenant_context, get_tenant_db, platform_session
 
 router = APIRouter(prefix="/organizations", tags=["组织级访问控制"])
 
@@ -23,6 +24,21 @@ def _require_admin(context: TenantContext):
         raise HTTPException(status_code=403, detail="仅企业所有者或企业管理员可分配组织权限")
 
 
+def _require_active_tenant_member(user_id: str, tenant_id: str):
+    platform_db = platform_session()
+    try:
+        user = platform_db.get(PlatformUser, user_id)
+        membership = platform_db.query(PlatformMembership).filter(
+            PlatformMembership.user_id == user_id,
+            PlatformMembership.tenant_id == tenant_id,
+            PlatformMembership.is_active.is_(True),
+        ).one_or_none()
+        if not user or not user.is_active or not membership:
+            raise HTTPException(status_code=404, detail="目标用户不存在或不是当前企业的有效成员")
+    finally:
+        platform_db.close()
+
+
 @router.post("/{organization_id}/access-grants")
 def upsert_access_grant(
     organization_id: str,
@@ -33,7 +49,10 @@ def upsert_access_grant(
     _require_admin(context)
     if not db.get(models.Organization, organization_id):
         raise HTTPException(status_code=404, detail="组织不存在")
-    if not payload.can_read and not payload.can_write:
+    _require_active_tenant_member(payload.user_id, context.tenant_id)
+    # Write permission necessarily includes read permission.
+    can_read = payload.can_read or payload.can_write
+    if not can_read:
         raise HTTPException(status_code=422, detail="至少需要授予读取或写入权限")
     grant = db.query(OrganizationAccessGrant).filter_by(
         user_id=payload.user_id, organization_id=organization_id
@@ -45,11 +64,11 @@ def upsert_access_grant(
             created_by=context.user_id,
         )
         db.add(grant)
-    grant.can_read = payload.can_read
+    grant.can_read = can_read
     grant.can_write = payload.can_write
     db.add(SecurityAuditEvent(
         actor_user_id=context.user_id, action=action, resource_type="organization",
-        resource_id=organization_id, details=f"target_user_id={payload.user_id};read={payload.can_read};write={payload.can_write}",
+        resource_id=organization_id, details=f"target_user_id={payload.user_id};read={can_read};write={payload.can_write}",
     ))
     db.commit()
     db.refresh(grant)
