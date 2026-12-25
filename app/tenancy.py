@@ -121,11 +121,13 @@ def _tenant_session_factory(tenant: PlatformTenant):
 
         master_key = os.getenv("EPMS_TENANT_SECRET_KEY", "")
         password = derive_tenant_password(tenant.id, master_key)
-        provisioner_url = os.getenv("EPMS_PROVISIONER_URL")
-        if not provisioner_url:
-            raise RuntimeError("EPMS_PROVISIONER_URL is required for tenant database routing")
+        # Use the API's ordinary DB URL only as a host/port template. The API
+        # never receives the CREATEROLE/CREATEDB provisioner credentials.
+        database_template = os.getenv("DATABASE_URL")
+        if not database_template:
+            raise RuntimeError("DATABASE_URL is required for tenant database routing")
         url = build_tenant_database_url(
-            provisioner_url, tenant.database_name, tenant.database_role, password
+            database_template, tenant.database_name, tenant.database_role, password
         )
         engine = create_engine(
             url, pool_pre_ping=True, pool_recycle=1800,
