@@ -7,7 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.database import engine
 from app.tenancy import dispose_platform_engine, dispose_tenant_engines
 from app.routers import (
-    access, auth, broadband, contracts, organizations, payments, persons, rooms, utilities,
+    access, auth, broadband, contracts, organizations, payments, persons, rooms, utilities, resource_access,
 )
 
 app = FastAPI(
@@ -31,6 +31,7 @@ for router in (
     access.router, utilities.router, broadband.router, payments.router,
 ):
     app.include_router(router)
+app.include_router(resource_access.router)
 
 
 @app.on_event("shutdown")
