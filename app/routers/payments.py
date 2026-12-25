@@ -59,4 +59,7 @@ def bill_headcount(payload: schemas.HeadcountBillingRequest, db: Session = Depen
         raise HTTPException(404, "组织不存在")
     if org.org_type not in (models.OrgType.COMPANY, models.OrgType.DORMITORY):
         raise HTTPException(400, "仅公司/宿舍类型组织支持按人数收费")
-    return billing.create_headcount_invoice(db, org, payload.period, payload.due_date)
+    try:
+        return billing.create_headcount_invoice(db, org, payload.period, payload.due_date)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
