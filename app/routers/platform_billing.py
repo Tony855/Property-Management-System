@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
-from app.platform_billing import decide_payment, money, record_payment, transition_subscription
+from app.platform_billing import decide_payment, money, record_payment, transition_subscription, run_subscription_lifecycle
 from app.platform_models import (
     PlatformAuditLog, PlatformInvoice, PlatformPayment, PlatformSubscription,
     PlatformTenant, SubscriptionPlan,
@@ -305,3 +305,13 @@ def reject_payment(payment_id: str, payload: PaymentDecision,
         raise HTTPException(409, str(exc)) from exc
     db.refresh(payment)
     return payment
+
+
+@router.post("/lifecycle/run")
+def run_lifecycle(context: TenantContext = Depends(get_tenant_context),
+                  db: Session = Depends(get_platform_db)):
+    """Trigger one idempotent lifecycle sweep; intended for a daily external scheduler."""
+    require_super_admin(context)
+    result = run_subscription_lifecycle(db, actor_id=context.user_id)
+    db.commit()
+    return result
