@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app import models, schemas
-from app.database import get_db
+from app.tenancy import get_tenant_db as get_db
 
 router = APIRouter(prefix="/persons", tags=["人员管理(租户/公司员工/宿舍人员)"])
 
