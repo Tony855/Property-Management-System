@@ -1,4 +1,4 @@
-from datetime import date\n\nfrom dateutil.relativedelta import relativedelta
+from datetime import date\n\nfrom dateutil.relativedelta import relativedelta\n\nfrom app import models\nfrom app.broadband_lifecycle import expire_broadband_subscriptions\nfrom app.main import app\nfrom app.tenancy import get_tenant_db
 
 
 def _broadband_fixture(client, *, start_date=None):
@@ -110,3 +110,30 @@ def test_broadband_upgrade_plan_pricing(client):
     }).json()
     assert invoice["amount_usd"] == 15.00
     assert invoice["status"] == "unpaid"
+
+
+
+def test_broadband_expiry_operation_persists_suspension_and_get_is_read_only(client):
+    sub, _ = _broadband_fixture(client)
+    db_generator = app.dependency_overrides[get_tenant_db]()
+    db = next(db_generator)
+    try:
+        subscription = db.get(models.BroadbandSubscription, sub["id"])
+        subscription.is_active = True
+        subscription.paid_until = date.today() - relativedelta(days=1)
+        db.commit()
+
+        observed = client.get(f"/broadband/subscriptions/{sub['id']}/status")
+        assert observed.status_code == 200
+        assert observed.json()["expired"] is True
+        # GET reports expiry but does not mutate the persisted active flag.
+        db.refresh(subscription)
+        assert subscription.is_active is True
+
+        changed = expire_broadband_subscriptions(db, as_of=date.today())
+        assert changed == 1
+        db.refresh(subscription)
+        assert subscription.is_active is False
+        assert subscription.paid_until == date.today() - relativedelta(days=1)
+    finally:
+        db_generator.close()
