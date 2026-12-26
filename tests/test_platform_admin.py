@@ -134,3 +134,50 @@ def test_platform_admin_cannot_change_provisioning_tenant_state(client):
     finally:
         _cleanup_tenant(tenant_id)
         app.dependency_overrides.pop(get_platform_identity, None)
+
+
+
+def test_platform_admin_can_reactivate_tenant_with_eligible_subscription(client):
+    from datetime import date, datetime, timezone
+    from app.platform_models import SubscriptionPlan
+    identity = _admin_identity()
+    app = __import__("app.main", fromlist=["app"]).app
+    app.dependency_overrides[get_platform_identity] = lambda: identity
+    tenant_id = _tenant(status="SUSPENDED")
+    db = platform_session()
+    try:
+        source = db.query(PlatformSubscription).filter_by(tenant_id="test-tenant").one()
+        db.add(PlatformSubscription(
+            id=uuid.uuid4().hex, tenant_id=tenant_id, plan_id=source.plan_id,
+            status="ACTIVE", billing_cycle="MONTHLY",
+            started_at=datetime.now(timezone.utc),
+            current_period_start=date(2026, 1, 1),
+            current_period_end=date(2027, 1, 1), grace_days=7,
+        ))
+        db.commit()
+    finally:
+        db.close()
+    try:
+        response = client.patch(f"/platform/admin/tenants/{tenant_id}/status", json={
+            "status": "ACTIVE", "reason": "已恢复有效订阅并完成复核",
+        })
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "ACTIVE"
+    finally:
+        _cleanup_tenant(tenant_id)
+        app.dependency_overrides.pop(get_platform_identity, None)
+
+
+def test_platform_admin_rejects_blank_reason(client):
+    identity = _admin_identity()
+    app = __import__("app.main", fromlist=["app"]).app
+    app.dependency_overrides[get_platform_identity] = lambda: identity
+    tenant_id = _tenant()
+    try:
+        response = client.patch(f"/platform/admin/tenants/{tenant_id}/status", json={
+            "status": "SUSPENDED", "reason": "   ",
+        })
+        assert response.status_code == 422
+    finally:
+        _cleanup_tenant(tenant_id)
+        app.dependency_overrides.pop(get_platform_identity, None)
