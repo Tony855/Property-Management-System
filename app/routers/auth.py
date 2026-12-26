@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.platform_models import PlatformMembership, PlatformTenant, PlatformUser
-from app.tenancy import issue_access_token, platform_session
+from app.tenancy import issue_access_token, issue_platform_identity_token, platform_session
 
 router = APIRouter(prefix="/auth", tags=["身份认证"])
 _passwords = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -19,6 +19,11 @@ class TokenRequest(BaseModel):
     tenant_slug: str = Field(min_length=3, max_length=63)
 
 
+class PlatformIdentityTokenRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=254)
+    password: str = Field(min_length=1, max_length=72)
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
@@ -26,6 +31,25 @@ class TokenResponse(BaseModel):
     tenant_id: str
     tenant_slug: str
     role: str
+
+
+@router.post("/platform-token")
+def create_platform_identity_token(payload: PlatformIdentityTokenRequest):
+    """Authenticate an existing global account without asserting tenant membership."""
+    username = payload.username
+    password = payload.password
+    db: Session = platform_session()
+    try:
+        user = db.query(PlatformUser).filter(PlatformUser.username == username).one_or_none()
+        if not user or not user.is_active or not _passwords.verify(password, user.password_hash):
+            raise HTTPException(status_code=401, detail="用户名或密码错误")
+        return {
+            "access_token": issue_platform_identity_token(user.id),
+            "token_type": "bearer",
+            "expires_in": 600,
+        }
+    finally:
+        db.close()
 
 
 @router.post("/token", response_model=TokenResponse)

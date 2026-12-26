@@ -210,3 +210,51 @@ def dispose_tenant_engines() -> None:
         while _engines:
             _, (engine, _) = _engines.popitem(last=False)
             engine.dispose()
+
+
+
+@dataclass(frozen=True)
+class PlatformIdentity:
+    """Authenticated global identity that is not yet bound to a selected tenant."""
+    user_id: str
+    username: str
+
+
+def issue_platform_identity_token(user_id: str, expires_minutes: int = 10) -> str:
+    now = datetime.now(timezone.utc)
+    return jwt.encode(
+        {"sub": user_id, "purpose": "platform_identity", "iat": now,
+         "exp": now + timedelta(minutes=expires_minutes)},
+        _jwt_secret(), algorithm=ALGORITHM,
+    )
+
+
+def resolve_platform_identity(token: str, db: Session) -> PlatformIdentity:
+    try:
+        payload = jwt.decode(token, _jwt_secret(), algorithms=[ALGORITHM])
+        user_id = payload.get("sub")
+        if not user_id or payload.get("purpose") != "platform_identity" or payload.get("tenant_id"):
+            raise ValueError("not a platform identity token")
+    except (JWTError, ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=401, detail="Valid platform identity token required",
+                            headers={"WWW-Authenticate": "Bearer"}) from exc
+    user = db.get(PlatformUser, user_id)
+    if not user or not user.is_active:
+        raise HTTPException(status_code=403, detail="Platform identity is inactive")
+    return PlatformIdentity(user_id=user.id, username=user.username)
+
+
+_identity_bearer = HTTPBearer(auto_error=False)
+
+
+def get_platform_identity(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_identity_bearer),
+):
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(status_code=401, detail="Platform identity Bearer token required",
+                            headers={"WWW-Authenticate": "Bearer"})
+    db = platform_session()
+    try:
+        yield resolve_platform_identity(credentials.credentials, db)
+    finally:
+        db.close()
