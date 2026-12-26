@@ -223,6 +223,9 @@ class UtilityMeter(Base):
 
 class UtilityReading(Base):
     __tablename__ = "utility_readings"
+    __table_args__ = (
+        UniqueConstraint("meter_id", "reading_date", name="uq_utility_readings_meter_date"),
+    )
 
     id = Column(String(32), primary_key=True, default=gen_id)
     meter_id = Column(String(32), ForeignKey("utility_meters.id"), nullable=False)

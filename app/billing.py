@@ -27,38 +27,60 @@ def D(value) -> Decimal:
 
 def create_utility_reading(db: Session, meter: models.UtilityMeter, reading_date: date,
                             reading_value: Decimal) -> models.UtilityReading:
-    if reading_value < meter.last_reading:
-        raise ValueError("本次抄表读数不能小于上次读数")
+    """Serialize meter readings and invoice creation in one transaction."""
+    try:
+        locked_meter = db.query(models.UtilityMeter).filter(
+            models.UtilityMeter.id == meter.id
+        ).with_for_update().populate_existing().one_or_none()
+        if locked_meter is None:
+            raise ValueError("水电表不存在")
 
-    consumption = D(reading_value) - D(meter.last_reading)
-    amount = round2(consumption * D(meter.unit_price))
+        latest = db.query(models.UtilityReading).filter(
+            models.UtilityReading.meter_id == locked_meter.id
+        ).order_by(
+            models.UtilityReading.reading_date.desc(),
+            models.UtilityReading.id.desc(),
+        ).first()
 
-    reading = models.UtilityReading(
-        meter_id=meter.id,
-        reading_date=reading_date,
-        reading_value=reading_value,
-        consumption=consumption,
-        amount=amount,
-    )
-    db.add(reading)
+        previous_date = latest.reading_date if latest else None
+        previous_value = D(latest.reading_value if latest else locked_meter.last_reading)
+        current_value = D(reading_value)
+        if previous_date is not None and reading_date <= previous_date:
+            raise ValueError("抄表日期必须晚于该水电表最近一次抄表日期")
+        if current_value < previous_value:
+            raise ValueError("本次抄表读数不能小于最近一次有效读数")
+        if current_value < 0:
+            raise ValueError("抄表读数不能为负数")
 
-    invoice = models.Invoice(
-        invoice_type=models.InvoiceType.WATER if meter.meter_type == models.MeterType.WATER
-        else models.InvoiceType.ELECTRICITY,
-        room_id=meter.room_id,
-        period=reading_date.strftime("%Y-%m"),
-        description=f"{meter.meter_type.value} 用量 {consumption} 单价 ${meter.unit_price}",
-        amount_usd=amount,
-        due_date=reading_date + timedelta(days=15),
-    )
-    db.add(invoice)
-    db.flush()
-    reading.invoice_id = invoice.id
-
-    meter.last_reading = reading_value
-    db.commit()
-    db.refresh(reading)
-    return reading
+        consumption = current_value - previous_value
+        amount = round2(consumption * D(locked_meter.unit_price))
+        reading = models.UtilityReading(
+            meter_id=locked_meter.id,
+            reading_date=reading_date,
+            reading_value=current_value,
+            consumption=consumption,
+            amount=amount,
+        )
+        invoice = models.Invoice(
+            invoice_type=models.InvoiceType.WATER if locked_meter.meter_type == models.MeterType.WATER
+            else models.InvoiceType.ELECTRICITY,
+            room_id=locked_meter.room_id,
+            period=reading_date.strftime("%Y-%m"),
+            description=f"{locked_meter.meter_type.value} 用量 {consumption} 单价 ${locked_meter.unit_price}",
+            amount_usd=amount,
+            due_date=reading_date + timedelta(days=15),
+        )
+        db.add(reading)
+        db.add(invoice)
+        db.flush()
+        reading.invoice_id = invoice.id
+        locked_meter.last_reading = current_value
+        db.commit()
+        db.refresh(reading)
+        return reading
+    except Exception:
+        db.rollback()
+        raise
 
 
 # --------------------------------------------------------------------------
