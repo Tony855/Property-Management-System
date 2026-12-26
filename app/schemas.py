@@ -240,3 +240,39 @@ class RentInvoiceRequest(BaseModel):
     contract_id: str
     period: str
     due_date: Optional[date] = None
+
+
+# ---------------- Finance audit adjustments ----------------
+class PaymentReversalCreate(BaseModel):
+    amount_usd: float
+    reason: str
+
+
+class PaymentReversalOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    payment_id: str
+    invoice_id: str
+    amount_usd: float
+    reason: str
+    actor_id: str
+    created_at: datetime
+
+
+class InvoiceAdjustmentCreate(BaseModel):
+    adjustment_type: str
+    amount_usd: float
+    reason: str
+
+
+class InvoiceAdjustmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    invoice_id: str
+    adjustment_type: str
+    amount_usd: float
+    previous_amount_usd: float
+    new_amount_usd: float
+    reason: str
+    actor_id: str
+    created_at: datetime
