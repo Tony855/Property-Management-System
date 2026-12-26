@@ -2,45 +2,61 @@ def _setup_room_and_person(client):
     org = client.post("/organizations", json={"name": "门禁测试物业", "org_type": "property"}).json()
     building = client.post("/buildings", json={"organization_id": org["id"], "name": "C栋"}).json()
     room = client.post("/rooms", json={"building_id": building["id"], "code": "101"}).json()
-    person = client.post("/persons", json={"name": "门禁租户"}).json()
+    person = client.post("/persons", json={"name": "门禁租户", "organization_id": org["id"]}).json()
     return room, person
 
 
-def test_access_granted_and_denied(client):
+def _device_headers():
+    return {"X-Access-Device-Key": "test-device-secret-" + "x" * 40}
+
+
+def test_access_granted_and_denied(client, monkeypatch):
+    monkeypatch.setenv("EPMS_ACCESS_DEVICE_API_KEY", _device_headers()["X-Access-Device-Key"])
     room, person = _setup_room_and_person(client)
 
-    cred = client.post("/access/credentials", json={
+    response = client.post("/access/credentials", json={
         "person_id": person["id"], "room_id": room["id"], "credential_code": "CARD-001",
-    }).json()
+    })
+    assert response.status_code == 201, response.text
+    cred = response.json()
     assert cred["status"] == "active"
 
-    ok_log = client.post("/access/attempt", json={
+    ok_response = client.post("/access/attempt", json={
         "credential_code": "CARD-001", "room_id": room["id"],
-    }).json()
-    assert ok_log["action"] == "granted"
+    }, headers=_device_headers())
+    assert ok_response.status_code == 200, ok_response.text
+    assert ok_response.json()["action"] == "granted"
 
     # 撤销权限后应被拒绝
-    client.post(f"/access/credentials/{cred['id']}/revoke")
-    denied_log = client.post("/access/attempt", json={
+    revoked = client.post(f"/access/credentials/{cred['id']}/revoke")
+    assert revoked.status_code == 200, revoked.text
+    denied_response = client.post("/access/attempt", json={
         "credential_code": "CARD-001", "room_id": room["id"],
-    }).json()
-    assert denied_log["action"] == "denied"
+    }, headers=_device_headers())
+    assert denied_response.status_code == 200, denied_response.text
+    assert denied_response.json()["action"] == "denied"
 
     # 不存在的凭证
-    unknown_log = client.post("/access/attempt", json={
+    unknown_response = client.post("/access/attempt", json={
         "credential_code": "NOT-EXIST", "room_id": room["id"],
-    }).json()
-    assert unknown_log["action"] == "denied"
+    }, headers=_device_headers())
+    assert unknown_response.status_code == 200, unknown_response.text
+    assert unknown_response.json()["action"] == "denied"
 
 
-def test_access_logs_query(client):
+def test_access_logs_query(client, monkeypatch):
+    monkeypatch.setenv("EPMS_ACCESS_DEVICE_API_KEY", _device_headers()["X-Access-Device-Key"])
     room, person = _setup_room_and_person(client)
-    client.post("/access/credentials", json={
+    credential = client.post("/access/credentials", json={
         "person_id": person["id"], "room_id": room["id"], "credential_code": "CARD-002",
     })
+    assert credential.status_code == 201, credential.text
     for _ in range(3):
-        client.post("/access/attempt", json={"credential_code": "CARD-002", "room_id": room["id"]})
+        response = client.post("/access/attempt", json={
+            "credential_code": "CARD-002", "room_id": room["id"],
+        }, headers=_device_headers())
+        assert response.status_code == 200, response.text
 
     logs = client.get(f"/access/logs?room_id={room['id']}").json()
     assert len(logs) == 3
-    assert all(l["action"] == "granted" for l in logs)
+    assert all(log["action"] == "granted" for log in logs)
