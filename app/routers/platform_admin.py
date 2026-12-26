@@ -151,6 +151,8 @@ def change_tenant_status(
     admin: PlatformUser = Depends(require_platform_admin),
     db: Session = Depends(get_platform_db),
 ):
+    if len(payload.reason.strip()) < 3:
+        raise HTTPException(status_code=422, detail="操作原因不能为空且至少 3 个字符")
     try:
         tenant = db.query(PlatformTenant).filter(
             PlatformTenant.id == tenant_id
