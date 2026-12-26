@@ -5,7 +5,7 @@ from passlib.context import CryptContext
 
 from app.platform_models import (
     PlatformAuditLog, PlatformMemberInvitation, PlatformMembership,
-    PlatformUser, SubscriptionPlan,
+    PlatformSubscription, PlatformUser, SubscriptionPlan,
 )
 from app.tenancy import platform_session
 
@@ -31,6 +31,9 @@ def _create_identity():
 def _delete_identity(user_id):
     db = platform_session()
     try:
+        db.query(PlatformMemberInvitation).filter(
+            PlatformMemberInvitation.invited_username == db.query(PlatformUser.username).filter_by(id=user_id).scalar()
+        ).delete(synchronize_session=False)
         db.query(PlatformMemberInvitation).filter(
             PlatformMemberInvitation.accepted_by_user_id == user_id
         ).delete(synchronize_session=False)
@@ -182,12 +185,8 @@ def test_invitation_acceptance_enforces_user_quota(client):
         invite = created.json()
         db = platform_session()
         try:
-            plan = db.query(SubscriptionPlan).join(
-                __import__("app.platform_models", fromlist=["PlatformSubscription"]).PlatformSubscription,
-                SubscriptionPlan.id == __import__("app.platform_models", fromlist=["PlatformSubscription"]).PlatformSubscription.plan_id,
-            ).filter(
-                __import__("app.platform_models", fromlist=["PlatformSubscription"]).PlatformSubscription.tenant_id == "test-tenant"
-            ).one()
+            subscription = db.query(PlatformSubscription).filter_by(tenant_id="test-tenant").one()
+            plan = db.get(SubscriptionPlan, subscription.plan_id)
             plan.max_users = 0
             db.commit()
         finally:

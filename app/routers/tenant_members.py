@@ -188,6 +188,8 @@ def create_invitation(
         ).one_or_none()
         if user is None or not user.is_active:
             raise HTTPException(status_code=404, detail="指定账号不存在或已停用，邀请仅支持已有平台账号")
+        if user.is_platform_super_admin:
+            raise HTTPException(status_code=409, detail="平台超级管理员不能通过租户邀请分配角色")
         membership = db.query(PlatformMembership).filter(
             PlatformMembership.tenant_id == context.tenant_id,
             PlatformMembership.user_id == user.id,
