@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app import models, schemas, billing
+from app.broadband_lifecycle import renew_broadband_idempotent
 from app.access_control import ADMIN_ROLES, accessible_organization_ids
 from app.resource_scope import require_room_access
 from app.tenancy import TenantContext, get_tenant_context, get_tenant_db as get_db
@@ -65,7 +66,7 @@ def renew(sub_id: str, payload: schemas.BroadbandRenewRequest, db: Session = Dep
     if payload.months < 1:
         raise HTTPException(400, "续费月数必须 >= 1")
     try:
-        return billing.renew_broadband(db, sub, payload.months)
+        return renew_broadband_idempotent(db, sub.id, payload.months)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 
