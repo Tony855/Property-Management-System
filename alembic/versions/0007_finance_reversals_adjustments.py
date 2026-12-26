@@ -1,6 +1,7 @@
 """Add immutable, audited payment reversal and invoice adjustment ledgers."""
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 revision = "0007_finance_adjustments"
 down_revision = "0006_broadband_pending_renewal"
@@ -9,8 +10,12 @@ depends_on = None
 
 
 def upgrade():
-    adjustment_type = sa.Enum("CREDIT", "DEBIT", name="financeadjustmenttype")
-    adjustment_type.create(op.get_bind(), checkfirst=True)
+    postgresql.ENUM("CREDIT", "DEBIT", name="financeadjustmenttype").create(
+        op.get_bind(), checkfirst=True
+    )
+    adjustment_type = postgresql.ENUM(
+        "CREDIT", "DEBIT", name="financeadjustmenttype", create_type=False
+    )
     op.create_table(
         "payment_reversals",
         sa.Column("id", sa.String(32), primary_key=True),
@@ -63,4 +68,4 @@ def downgrade():
     op.drop_index("ix_payment_reversals_invoice_id", table_name="payment_reversals")
     op.drop_index("ix_payment_reversals_payment_id", table_name="payment_reversals")
     op.drop_table("payment_reversals")
-    sa.Enum(name="financeadjustmenttype").drop(op.get_bind(), checkfirst=True)
+    postgresql.ENUM(name="financeadjustmenttype").drop(op.get_bind(), checkfirst=True)
