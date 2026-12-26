@@ -192,3 +192,39 @@ class PlatformAuditLog(PlatformBase):
     new_state = Column(String(24), nullable=True)
     details = Column(JSONB, nullable=False, default=dict)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+
+class PlatformMemberInvitation(PlatformBase):
+    """Single-use invitation binding an existing platform identity to one tenant."""
+    __tablename__ = "platform_member_invitations"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('PROPERTY_MANAGER', 'STAFF', 'VIEWER')",
+            name="ck_platform_member_invitations_role",
+        ),
+        CheckConstraint(
+            "status IN ('PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED')",
+            name="ck_platform_member_invitations_status",
+        ),
+        Index(
+            "uq_platform_member_invitation_pending_target",
+            "tenant_id", "invited_username",
+            unique=True,
+            postgresql_where=__import__("sqlalchemy").text("status = 'PENDING'"),
+        ),
+        Index("ix_platform_member_invitations_tenant_status", "tenant_id", "status"),
+        UniqueConstraint("token_hash", name="uq_platform_member_invitations_token_hash"),
+    )
+    id = Column(String(36), primary_key=True)
+    tenant_id = Column(String(36), ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False)
+    invited_username = Column(String(254), nullable=False)
+    role = Column(String(32), nullable=False)
+    token_hash = Column(String(64), nullable=False)
+    status = Column(String(16), nullable=False, default="PENDING")
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    created_by_user_id = Column(String(36), ForeignKey("platform_users.id", ondelete="RESTRICT"), nullable=False)
+    accepted_by_user_id = Column(String(36), ForeignKey("platform_users.id", ondelete="SET NULL"), nullable=True)
+    accepted_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))

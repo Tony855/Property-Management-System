@@ -16,7 +16,10 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from app.tenancy import TenantContext, get_tenant_context, get_tenant_db, platform_session
-from app.platform_models import PlatformTenant, PlatformSubscription, SubscriptionPlan, PlatformDevice
+from app.platform_models import (
+    PlatformTenant, PlatformSubscription, SubscriptionPlan, PlatformDevice,
+    PlatformMemberInvitation, PlatformMembership, PlatformUser,
+)
 from app.main import app
 
 
@@ -39,6 +42,11 @@ def client():
     subscription_id = str(uuid.uuid4())
     platform_db = platform_session()
     try:
+        platform_db.add(PlatformUser(
+            id="test-user", username=f"fixture-{uuid.uuid4().hex[:12]}",
+            password_hash="test-fixture-only", is_active=True,
+            is_platform_super_admin=False,
+        ))
         platform_db.add(PlatformTenant(
             id=tenant_id, slug="test-tenant", display_name="Test Tenant",
             database_name="epms_test_tenant", database_role="epms_test_tenant",
@@ -95,10 +103,13 @@ def client():
         engine.dispose()
         cleanup = platform_session()
         try:
+            cleanup.query(PlatformMemberInvitation).filter_by(tenant_id=tenant_id).delete()
+            cleanup.query(PlatformMembership).filter_by(tenant_id=tenant_id).delete()
             cleanup.query(PlatformDevice).filter_by(tenant_id=tenant_id).delete()
             cleanup.query(PlatformSubscription).filter_by(id=subscription_id).delete()
             cleanup.query(SubscriptionPlan).filter_by(id=plan_id).delete()
             cleanup.query(PlatformTenant).filter_by(id=tenant_id).delete()
+            cleanup.query(PlatformUser).filter_by(id="test-user").delete()
             cleanup.commit()
         finally:
             cleanup.close()
