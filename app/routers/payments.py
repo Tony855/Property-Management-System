@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app import models, schemas, billing
+from app import finance_adjustments
 from app.access_control import require_organization_access
 from app.resource_scope import require_invoice_access, scope_invoice_query
 from app.tenancy import TenantContext, get_tenant_context, get_tenant_db as get_db
@@ -103,3 +104,78 @@ def bill_headcount(
         return billing.create_headcount_invoice(db, organization, payload.period, payload.due_date)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/payments/{payment_id}/reversals", response_model=schemas.PaymentReversalOut)
+def reverse_payment(
+    payment_id: str,
+    payload: schemas.PaymentReversalCreate,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(get_tenant_context),
+):
+    payment = db.get(models.Payment, payment_id)
+    if payment is None:
+        raise HTTPException(status_code=404, detail="支付记录不存在")
+    invoice = db.get(models.Invoice, payment.invoice_id)
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="账单不存在")
+    require_invoice_access(db, context, invoice, write=True)
+    try:
+        return finance_adjustments.reverse_payment(
+            db, payment_id, payload.amount_usd, payload.reason, context.user_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/payments/{payment_id}/reversals", response_model=list[schemas.PaymentReversalOut])
+def list_payment_reversals(
+    payment_id: str,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(get_tenant_context),
+):
+    payment = db.get(models.Payment, payment_id)
+    if payment is None:
+        raise HTTPException(status_code=404, detail="支付记录不存在")
+    invoice = db.get(models.Invoice, payment.invoice_id)
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="账单不存在")
+    require_invoice_access(db, context, invoice)
+    return db.query(models.PaymentReversal).filter(
+        models.PaymentReversal.payment_id == payment_id
+    ).order_by(models.PaymentReversal.created_at.asc()).all()
+
+
+@router.post("/invoices/{invoice_id}/adjustments", response_model=schemas.InvoiceAdjustmentOut)
+def adjust_invoice(
+    invoice_id: str,
+    payload: schemas.InvoiceAdjustmentCreate,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(get_tenant_context),
+):
+    invoice = db.get(models.Invoice, invoice_id)
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="账单不存在")
+    require_invoice_access(db, context, invoice, write=True)
+    try:
+        return finance_adjustments.adjust_invoice(
+            db, invoice_id, payload.adjustment_type, payload.amount_usd,
+            payload.reason, context.user_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/invoices/{invoice_id}/adjustments", response_model=list[schemas.InvoiceAdjustmentOut])
+def list_invoice_adjustments(
+    invoice_id: str,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(get_tenant_context),
+):
+    invoice = db.get(models.Invoice, invoice_id)
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="账单不存在")
+    require_invoice_access(db, context, invoice)
+    return db.query(models.InvoiceAdjustment).filter(
+        models.InvoiceAdjustment.invoice_id == invoice_id
+    ).order_by(models.InvoiceAdjustment.created_at.asc()).all()

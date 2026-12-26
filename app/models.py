@@ -9,7 +9,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     Column, String, Integer, Float, Numeric, Boolean, DateTime, Date,
-    ForeignKey, Enum, UniqueConstraint
+    ForeignKey, Enum, UniqueConstraint, CheckConstraint
 )
 from sqlalchemy.orm import relationship
 
@@ -85,6 +85,11 @@ class InvoiceStatus(str, enum.Enum):
 class PaymentMethod(str, enum.Enum):
     CASH = "cash"
     USDT = "usdt"
+
+
+class FinanceAdjustmentType(str, enum.Enum):
+    CREDIT = "CREDIT"
+    DEBIT = "DEBIT"
 
 
 # --------------------------------------------------------------------------
@@ -311,3 +316,41 @@ class HeadcountBillingRecord(Base):
     amount_usd = Column(Numeric(12, 2), nullable=False)
     invoice_id = Column(String(32), ForeignKey("invoices.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class PaymentReversal(Base):
+    """Append-only refund/reversal record; source payment remains unchanged."""
+    __tablename__ = "payment_reversals"
+    __table_args__ = (
+        CheckConstraint("amount_usd > 0", name="ck_payment_reversals_positive_amount"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    payment_id = Column(String(32), ForeignKey("payments.id", ondelete="RESTRICT"), nullable=False, index=True)
+    invoice_id = Column(String(32), ForeignKey("invoices.id", ondelete="RESTRICT"), nullable=False, index=True)
+    amount_usd = Column(Numeric(12, 2), nullable=False)
+    reason = Column(String(500), nullable=False)
+    actor_id = Column(String(128), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class InvoiceAdjustment(Base):
+    """Append-only invoice face-value adjustment with before/after amounts."""
+    __tablename__ = "invoice_adjustments"
+    __table_args__ = (
+        CheckConstraint("amount_usd > 0", name="ck_invoice_adjustments_positive_amount"),
+        CheckConstraint(
+            "previous_amount_usd >= 0 AND new_amount_usd >= 0",
+            name="ck_invoice_adjustments_nonnegative_totals",
+        ),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    invoice_id = Column(String(32), ForeignKey("invoices.id", ondelete="RESTRICT"), nullable=False, index=True)
+    adjustment_type = Column(Enum(FinanceAdjustmentType, name="financeadjustmenttype"), nullable=False)
+    amount_usd = Column(Numeric(12, 2), nullable=False)
+    previous_amount_usd = Column(Numeric(12, 2), nullable=False)
+    new_amount_usd = Column(Numeric(12, 2), nullable=False)
+    reason = Column(String(500), nullable=False)
+    actor_id = Column(String(128), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
