@@ -25,10 +25,10 @@ def gen_id() -> str:
 # --------------------------------------------------------------------------
 
 class OrgType(str, enum.Enum):
-    RENTAL = "rental"          # 出租房 / 公寓
-    PROPERTY = "property"      # 物业公司(管理方本身)
-    COMPANY = "company"        # 企业租户(按人数计费)
-    DORMITORY = "dormitory"    # 宿舍(按人数计费)
+    RENTAL = "rental"
+    PROPERTY = "property"
+    COMPANY = "company"
+    DORMITORY = "dormitory"
 
 
 class RoomStatus(str, enum.Enum):
@@ -175,6 +175,9 @@ class Contract(Base):
 class AccessCredential(Base):
     """门禁权限(房卡/密码/二维码等的逻辑记录,不对接具体硬件)"""
     __tablename__ = "access_credentials"
+    __table_args__ = (
+        UniqueConstraint("credential_code", name="uq_access_credentials_code"),
+    )
 
     id = Column(String(32), primary_key=True, default=gen_id)
     person_id = Column(String(32), ForeignKey("persons.id"), nullable=False)
