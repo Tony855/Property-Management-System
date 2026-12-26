@@ -173,7 +173,7 @@ def create_invitation(
 ):
     require_member_admin(context)
     username = payload.username.strip()
-    normalized_username = username.casefold()
+    normalized_username = username
     try:
         now = datetime.now(timezone.utc)
         # Mark expired invitations before checking the partial unique pending-target index.
@@ -184,7 +184,7 @@ def create_invitation(
         ).update({"status": "EXPIRED"}, synchronize_session=False)
 
         user = db.query(PlatformUser).filter(
-            __import__("sqlalchemy").func.lower(PlatformUser.username) == normalized_username
+            PlatformUser.username == normalized_username
         ).one_or_none()
         if user is None or not user.is_active:
             raise HTTPException(status_code=404, detail="指定账号不存在或已停用，邀请仅支持已有平台账号")
@@ -309,7 +309,7 @@ def accept_invitation(
         supplied_hash = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
         if not compare_digest(invitation.token_hash, supplied_hash):
             raise HTTPException(status_code=404, detail="邀请不存在或令牌无效")
-        if invitation.invited_username != identity.username.casefold():
+        if invitation.invited_username != identity.username:
             raise HTTPException(status_code=403, detail="当前登录账号与邀请目标不一致")
         if invitation.status != "PENDING":
             raise HTTPException(status_code=409, detail="邀请已使用、撤销或失效")
