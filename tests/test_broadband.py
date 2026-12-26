@@ -122,21 +122,27 @@ def test_broadband_upgrade_plan_pricing(client):
 
 def test_broadband_expiry_operation_persists_suspension_and_get_is_read_only(client):
     sub, _ = _broadband_fixture(client)
+
+    setup_generator = app.dependency_overrides[get_tenant_db]()
+    setup_db = next(setup_generator)
+    try:
+        subscription = setup_db.get(models.BroadbandSubscription, sub["id"])
+        subscription.is_active = True
+        subscription.paid_until = date.today() - relativedelta(days=1)
+        setup_db.commit()
+    finally:
+        setup_generator.close()
+
+    observed = client.get(f"/broadband/subscriptions/{sub['id']}/status")
+    assert observed.status_code == 200
+    assert observed.json()["expired"] is True
+
     db_generator = app.dependency_overrides[get_tenant_db]()
     db = next(db_generator)
     try:
         subscription = db.get(models.BroadbandSubscription, sub["id"])
-        subscription.is_active = True
-        subscription.paid_until = date.today() - relativedelta(days=1)
-        db.commit()
-
-        observed = client.get(f"/broadband/subscriptions/{sub['id']}/status")
-        assert observed.status_code == 200
-        assert observed.json()["expired"] is True
         # GET reports expiry but does not mutate the persisted active flag.
-        db.refresh(subscription)
         assert subscription.is_active is True
-
         changed = expire_broadband_subscriptions(db, as_of=date.today())
         assert changed == 1
         db.refresh(subscription)
