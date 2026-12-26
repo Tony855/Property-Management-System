@@ -41,13 +41,14 @@ def renew_broadband_idempotent(
         if plan is None:
             raise ValueError("宽带套餐不存在")
         amount = round2(D(plan.monthly_price) * months)
+        service_start = max(sub.paid_until, date.today())
         invoice = models.Invoice(
             invoice_type=models.InvoiceType.BROADBAND,
             room_id=sub.room_id,
-            period=sub.paid_until.strftime("%Y-%m"),
+            period=service_start.strftime("%Y-%m"),
             description=f"宽带续费 {plan.name}({plan.bandwidth_mbps}Mbps) x {months} 月",
             amount_usd=amount,
-            due_date=sub.paid_until,
+            due_date=service_start,
             broadband_subscription_id=sub.id,
             broadband_service_months=months,
         )
