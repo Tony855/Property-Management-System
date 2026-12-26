@@ -46,8 +46,14 @@ def _cleanup_tenant(tenant_id):
 
 
 def test_platform_admin_endpoints_reject_non_super_admin(client):
+    from app.main import app
+    from app.tenancy import PlatformIdentity
+    app.dependency_overrides[get_platform_identity] = lambda: PlatformIdentity(
+        user_id="test-user", username="ordinary-user"
+    )
     response = client.get("/platform/admin/overview")
     assert response.status_code == 403
+    app.dependency_overrides.pop(get_platform_identity, None)
 
 
 def test_platform_admin_overview_and_tenant_search(client):
