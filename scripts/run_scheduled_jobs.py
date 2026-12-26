@@ -25,6 +25,35 @@ logger = logging.getLogger("epms.scheduler")
 ADVISORY_LOCK_KEY = 721905260126
 
 
+
+def _run_tenant_broadband_expiry(tenant, database_template, master_key, as_of):
+    """Run one tenant's expiry sweep with an isolated engine/session."""
+    engine = None
+    tenant_db = None
+    try:
+        password = derive_tenant_password(tenant.id, master_key)
+        tenant_url = build_tenant_database_url(
+            database_template, tenant.database_name,
+            tenant.database_role, password,
+        )
+        engine = create_engine(
+            tenant_url, pool_pre_ping=True, pool_size=1,
+            max_overflow=0, pool_timeout=20,
+        )
+        event.listen(engine, "engine_connect", require_postgresql_18)
+        tenant_factory = sessionmaker(
+            bind=engine, autoflush=False, autocommit=False,
+            expire_on_commit=False,
+        )
+        tenant_db = tenant_factory()
+        return expire_broadband_subscriptions(tenant_db, as_of=as_of)
+    finally:
+        if tenant_db is not None:
+            tenant_db.close()
+        if engine is not None:
+            engine.dispose()
+
+
 def run_daily_jobs(now=None):
     now = now or datetime.now(timezone.utc)
     summary = {
@@ -70,33 +99,16 @@ def run_daily_jobs(now=None):
         ).scalars().all()
 
         for tenant in tenants:
-            engine = None
-            tenant_db = None
             try:
-                password = derive_tenant_password(tenant.id, master_key)
-                tenant_url = build_tenant_database_url(
-                    database_template, tenant.database_name,
-                    tenant.database_role, password,
+                suspended = _run_tenant_broadband_expiry(
+                    tenant, database_template, master_key, now.date()
                 )
-                engine = create_engine(
-                    tenant_url, pool_pre_ping=True, pool_size=1,
-                    max_overflow=0, pool_timeout=20,
-                )
-                event.listen(engine, "engine_connect", require_postgresql_18)
-                tenant_factory = sessionmaker(
-                    bind=engine, autoflush=False, autocommit=False,
-                    expire_on_commit=False,
-                )
-                tenant_db = tenant_factory()
-                suspended = expire_broadband_subscriptions(tenant_db, as_of=now.date())
                 summary["tenants"].append({
                     "tenant_id": tenant.id,
                     "expired_broadband_subscriptions": suspended,
                     "status": "success",
                 })
             except Exception:
-                if tenant_db is not None:
-                    tenant_db.rollback()
                 logger.exception("Tenant scheduled job failed for tenant_id=%s", tenant.id)
                 summary["tenants"].append({
                     "tenant_id": tenant.id,
@@ -107,11 +119,6 @@ def run_daily_jobs(now=None):
                     "tenant_id": tenant.id,
                     "error": "tenant lifecycle job failed",
                 })
-            finally:
-                if tenant_db is not None:
-                    tenant_db.close()
-                if engine is not None:
-                    engine.dispose()
 
         summary["finished_at"] = datetime.now(timezone.utc).isoformat()
         return summary
