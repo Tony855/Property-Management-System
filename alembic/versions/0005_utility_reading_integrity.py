@@ -3,7 +3,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "0005_utility_reading_integrity"
-down_revision = "0004_access_credential_unique_code"
+down_revision = "0004_access_credential_code"
 branch_labels = None
 depends_on = None
 
