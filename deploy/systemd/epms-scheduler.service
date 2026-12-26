@@ -1,0 +1,20 @@
+[Unit]
+Description=EPMS daily platform and tenant lifecycle scheduler
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=epms
+Group=epms
+WorkingDirectory=/opt/epms/current
+EnvironmentFile=/etc/epms/epms.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/epms/venv/bin/python -m scripts.run_scheduled_jobs
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/epms
+UMask=0077
+TimeoutStartSec=30min
