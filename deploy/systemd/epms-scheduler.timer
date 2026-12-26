@@ -1,0 +1,11 @@
+[Unit]
+Description=Run EPMS lifecycle scheduler daily
+
+[Timer]
+OnCalendar=*-*-* 19:15:00 UTC
+Persistent=true
+RandomizedDelaySec=5m
+Unit=epms-scheduler.service
+
+[Install]
+WantedBy=timers.target
