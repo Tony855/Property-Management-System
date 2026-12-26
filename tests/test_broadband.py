@@ -1,4 +1,11 @@
-from datetime import date\n\nfrom dateutil.relativedelta import relativedelta\n\nfrom app import models\nfrom app.broadband_lifecycle import expire_broadband_subscriptions\nfrom app.main import app\nfrom app.tenancy import get_tenant_db
+from datetime import date
+
+from dateutil.relativedelta import relativedelta
+
+from app import models
+from app.broadband_lifecycle import expire_broadband_subscriptions
+from app.main import app
+from app.tenancy import get_tenant_db
 
 
 def _broadband_fixture(client, *, start_date=None):
