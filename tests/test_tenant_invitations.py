@@ -38,7 +38,7 @@ def _delete_identity(user_id):
             PlatformMemberInvitation.accepted_by_user_id == user_id
         ).delete(synchronize_session=False)
         db.query(PlatformMembership).filter_by(user_id=user_id).delete(synchronize_session=False)
-        db.query(PlatformAuditLog).filter_by(actor_user_id=user_id).delete(synchronize_session=False)
+        # Platform audit rows are immutable by database trigger; retain them.
         db.query(PlatformUser).filter_by(id=user_id).delete(synchronize_session=False)
         db.commit()
     finally:
