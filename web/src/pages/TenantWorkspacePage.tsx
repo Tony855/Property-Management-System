@@ -1,4 +1,5 @@
 import { ArrowRight, Building2, ClipboardList, Users } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 
 export function TenantWorkspacePage() {
@@ -8,7 +9,7 @@ export function TenantWorkspacePage() {
     <div className="page-heading"><div><span className="eyebrow">TENANT WORKSPACE</span><h1>租户工作区</h1><p>当前企业：{session.tenantSlug} · 当前角色：{session.role}</p></div></div>
     <div className="content-grid">
       <article className="panel workspace-card"><Building2 size={22}/><h2>物业资产</h2><p>项目、楼栋、楼层、房间与公共设施。</p><span className="muted">业务模块将在后续批次接入。</span></article>
-      <article className="panel workspace-card"><Users size={22}/><h2>组织与人员</h2><p>企业、部门、员工、业主和住户。</p><span className="muted">按租户和组织范围授权。</span></article>
+      <article className="panel workspace-card"><Users size={22}/><h2>组织与人员</h2><p>企业、部门、员工、业主和住户。</p><span className="muted">按租户和组织范围授权。</span><Link to="/tenant/dormitory" className="table-link">管理员工住宿 <span>→</span></Link></article>
       <article className="panel workspace-card"><ClipboardList size={22}/><h2>运营业务</h2><p>账单、收款、水电、宽带、维修和门禁。</p><span className="muted">业务流程逐批开放。</span></article>
     </div>
     <div className="notice"><ArrowRight size={17}/>当前版本先提供安全登录和工作区框架，不将尚未交付的业务页面显示为已完成。</div>

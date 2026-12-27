@@ -75,7 +75,8 @@ PostgreSQL 约束：
 |---|---|---|
 | POST | /dormitory/departments | 创建企业部门 |
 | GET | /dormitory/departments?organization_id= | 部门列表 |
-| POST | /dormitory/employees | 创建员工档案 |
+| POST | /dormitory/employees | 将现有员工 Person 关联为员工档案 |
+| POST | /dormitory/employees/onboard | 原子创建 Person 与 EmployeeProfile |
 | GET | /dormitory/employees?organization_id= | 员工列表 |
 | POST | /dormitory/organization-links | 授权企业使用宿舍组织 |
 | POST | /dormitory/beds | 创建床位 |
@@ -110,3 +111,6 @@ PostgreSQL 约束：
 部门、员工档案、企业-宿舍链接、床位创建和床位状态变更写入 SecurityAuditEvent。住宿申请创建、审批、拒绝、分配、调宿、退宿和离职写入 DormitoryStayEvent；离职同时写 SecurityAuditEvent。住宿事件由数据库触发器禁止更新/删除，保留员工住宿全生命周期轨迹。
 
 员工离职必须使用专用 offboard API。现有 `DELETE /persons/{person_id}` 对具有未完成 EmployeeProfile 的员工返回 409，避免绕过住宿结束和门禁凭证撤销流程。
+
+
+员工新建优先使用 `POST /dormitory/employees/onboard`。该接口在同一数据库事务中创建 Person、EmployeeProfile 和审计记录；员工号冲突时整体回滚，避免只创建人员主体而未创建员工档案。

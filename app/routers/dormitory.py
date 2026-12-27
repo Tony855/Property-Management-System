@@ -132,6 +132,15 @@ class EmployeeProfileCreate(BaseModel):
     hired_on: date
 
 
+class EmployeeOnboardCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    phone: str | None = Field(default=None, max_length=32)
+    organization_id: str = Field(min_length=1, max_length=32)
+    department_id: str | None = None
+    employee_no: str = Field(min_length=1, max_length=64)
+    hired_on: date
+
+
 class OrganizationLinkCreate(BaseModel):
     company_organization_id: str
     dormitory_organization_id: str
@@ -248,6 +257,44 @@ def create_employee_profile(payload: EmployeeProfileCreate, db: Session = Depend
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="员工编号重复或人员已建立员工档案") from exc
+    return _employee_out(db, profile)
+
+
+@router.post("/employees/onboard", status_code=201)
+def onboard_employee(payload: EmployeeOnboardCreate, db: Session = Depends(get_tenant_db),
+                     context: TenantContext = Depends(get_tenant_context)):
+    """Create Person and EmployeeProfile atomically to avoid orphan personnel records."""
+    _require_hr_admin(context)
+    _organization(db, payload.organization_id, models.OrgType.COMPANY)
+    require_organization_access(db, context, payload.organization_id, write=True)
+    if payload.department_id:
+        department = db.get(models.Department, payload.department_id)
+        if department is None or department.organization_id != payload.organization_id or not department.is_active:
+            raise HTTPException(status_code=404, detail="部门不存在")
+    person = models.Person(
+        id=uuid.uuid4().hex, name=_reason(payload.name),
+        phone=payload.phone.strip() if payload.phone and payload.phone.strip() else None,
+        person_type=models.PersonType.EMPLOYEE,
+        organization_id=payload.organization_id, is_active=True,
+    )
+    profile = models.EmployeeProfile(
+        id=uuid.uuid4().hex, person_id=person.id,
+        organization_id=payload.organization_id, department_id=payload.department_id,
+        employee_no=_reason(payload.employee_no), employment_status="ACTIVE",
+        hired_on=payload.hired_on,
+    )
+    db.add(person)
+    # Explicitly flush the parent row before the FK-dependent profile; if the
+    # profile insert fails, the surrounding transaction still rolls both back.
+    db.flush([person])
+    db.add(profile)
+    _security_audit(db, context, "EMPLOYEE_ONBOARDED", "employee_profile", profile.id,
+                    f"organization_id={payload.organization_id};employee_no={profile.employee_no}")
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="员工编号或人员资料冲突，未创建员工") from exc
     return _employee_out(db, profile)
 
 
