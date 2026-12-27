@@ -20,6 +20,15 @@ def test_access_granted_and_denied(client, monkeypatch):
     assert response.status_code == 201, response.text
     cred = response.json()
     assert cred["status"] == "active"
+    assert cred["credential_code"] == "CARD-001"
+
+    # The plaintext code is returned only by issuance, never by list/read APIs.
+    listed = client.get("/access/credentials")
+    assert listed.status_code == 200, listed.text
+    assert len(listed.json()) == 1
+    assert "credential_code" not in listed.json()[0]
+    assert "credential_hash" not in listed.json()[0]
+    assert "CARD-001" not in listed.text
 
     ok_response = client.post("/access/attempt", json={
         "credential_code": "CARD-001", "room_id": room["id"],
