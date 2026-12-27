@@ -171,3 +171,26 @@
 - [ ] 宿舍领域模型与端到端业务验收证据。
 - [ ] Web 前端与移动端交付证据。
 
+
+
+## 9. PR #20 CI 失败日志复核补充（2026-12-27）
+
+已读取 GitHub Actions job 日志（PR run 51908916486，job 160489438134），将先前“失败根因待确认”更新为以下可复核结果：
+
+- pytest 汇总：**2 failed, 110 passed, 116 warnings, 25 errors**。
+- 两个明确失败用例：
+  - `tests/test_platform_admin.py::test_platform_admin_can_suspend_tenant_and_audit_change`
+  - `tests/test_platform_admin.py::test_platform_admin_can_reactivate_tenant_with_eligible_subscription`
+- 两个失败用例在 teardown 中调用 `_cleanup_tenant()`，尝试 DELETE `platform_audit_logs`，被数据库不可变审计触发器拒绝：`platform audit log rows are immutable`。
+- reactivation 用例清理阶段还尝试删除被 `platform_subscriptions.plan_id` 引用的 `subscription_plans`，被 FK `ON DELETE RESTRICT` 拒绝。
+- teardown 失败导致测试夹具清理未完成，随后出现大量 `platform_tenants.id='test-tenant'` 重复键错误，形成连锁错误。
+- PostgreSQL 日志中其他重复 credential code、USDT hash 的报错来自对应唯一约束负向测试，不能单凭数据库 ERROR 日志认定为产品缺陷。
+
+### 修复要求
+
+1. 测试清理逻辑必须遵守审计不可变约束：不能 DELETE/UPDATE 审计行。测试可使用唯一 tenant ID，保留审计记录；若必须隔离测试数据，应使用独立测试数据库/事务策略，而不是破坏审计表。
+2. 不能删除仍被订阅引用的计划。共享基础计划应保留；测试创建的订阅可在安全顺序下清理。
+3. 修复 fixture teardown 的异常隔离，确保一个用例清理失败不会污染后续用例；优先使用每测试唯一标识和可回滚事务。
+4. 修复后完整重跑 PostgreSQL 18 全量测试，不接受只重跑新增测试。
+5. 保留审计不可变触发器和 FK RESTRICT 语义；不得通过删触发器、禁用约束或放宽外键来让 CI 通过。
+
