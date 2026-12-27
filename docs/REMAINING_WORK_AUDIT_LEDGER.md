@@ -264,3 +264,12 @@
 - 已合并：PR #20 控制平面 API；PR #21 台账文档；PR #22 Web 基础。
 - 下一步：完成批次 C 全量 CI，修复所有失败；复核跨组织权限和并发约束；PR #23 验证通过后合并。
 - 批次 D 财务/设备/运营集成和批次 E 生产验收仍待完成；生产 scheduler、TLS、备份恢复和真实部署证据仍未取得。
+
+
+### 11.4 批次 C 最新审计记录
+
+- 首轮 CI run `52073861113` migration 成功，测试发现 5 个新接口 404；根因是模块已 import 但 `app/main.py` 未将 `dormitory.router` include_router。已修复，不以 404 失败结果作为通过。
+- 修复后的 push CI run `52074053628` success：PostgreSQL 18.7、migration 0008 成功，pytest **141 passed**（2211 warnings）。该 run 对应 HEAD `f24093739105bd22c3faa43d6615bf1ac3044a3d`。
+- 随后追加了资源/部门/员工档案/床位/申请创建的 SecurityAuditEvent；申请创建写入不可变 DormitoryStayEvent；补充测试断言；文档明确员工不能通过通用 Person DELETE 绕过 offboard。
+- 当前最新分支 HEAD：`f1a3a07ef8f53c23bc54f0a9c0939b86ebb133fa`。上述最后追加的审计代码和测试尚需当前 HEAD CI 重新验证。
+- 当前 PR #23 仍 OPEN；不因前一 HEAD 的 141 passed 提前合并。最终以当前 HEAD 的 Push + PR CI 均成功、Review/threads 检查通过为合并条件。
