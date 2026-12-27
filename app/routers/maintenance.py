@@ -54,6 +54,24 @@ def _add_event(db: Session, work_order: models.MaintenanceWorkOrder,
     ))
 
 
+
+def _is_active_tenant_member(tenant_id: str, user_id: str) -> bool:
+    platform_db = platform_session()
+    try:
+        membership = platform_db.query(PlatformMembership).join(
+            PlatformUser, PlatformUser.id == PlatformMembership.user_id
+        ).filter(
+            PlatformMembership.tenant_id == tenant_id,
+            PlatformMembership.user_id == user_id,
+            PlatformMembership.is_active.is_(True),
+            PlatformUser.is_active.is_(True),
+            PlatformMembership.role != "VIEWER",
+        ).one_or_none()
+        return membership is not None
+    finally:
+        platform_db.close()
+
+
 def _require_worker_or_manager(db: Session, context: TenantContext,
                                work_order: models.MaintenanceWorkOrder,
                                *, assigned_action: bool = False):
@@ -61,7 +79,7 @@ def _require_worker_or_manager(db: Session, context: TenantContext,
     if _is_manager(context):
         require_organization_access(db, context, work_order.organization_id, write=True)
         return
-    if assigned_action and work_order.assigned_user_id == context.user_id:
+    if assigned_action and work_order.assigned_user_id == context.user_id and _is_active_tenant_member(context.tenant_id, context.user_id):
         return
     raise HTTPException(status_code=403, detail="当前账号无权操作该维修工单")
 
@@ -200,7 +218,7 @@ def update_work_order_status(
     record = _get_work_order(db, work_order_id, lock=True)
     target = payload.status.value
     current = record.status
-    assigned_worker = record.assigned_user_id == context.user_id
+    assigned_worker = record.assigned_user_id == context.user_id and _is_active_tenant_member(context.tenant_id, context.user_id)
     if target not in ALLOWED_TRANSITIONS.get(current, set()):
         raise HTTPException(status_code=409, detail=f"不允许从 {current} 转换到 {target}")
     if _is_manager(context):
