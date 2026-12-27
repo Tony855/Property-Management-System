@@ -1,11 +1,8 @@
-import { loadEnv } from "vite";
-import { defineConfig } from "vitest/config";
-import react from "@vitejs/plugin-react";
+import { defineConfig, loadEnv } from "vite";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "EPMS_");
   return {
-    plugins: [react()],
     server: {
       port: 3000,
       proxy: {
@@ -16,6 +13,5 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    test: { environment: "jsdom", setupFiles: "./src/test-setup.ts", clearMocks: true },
   };
 });
