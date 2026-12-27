@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthContext";
 import { apiRequest } from "../lib/api";
 
 type Organization={id:string;name:string};
+type Building={id:string;organization_id:string;name:string};
 type Room={id:string;building_id:string;code:string};
 type Person={id:string;name:string;organization_id?:string|null;is_active:boolean};
 type VisitorPass={id:string;organization_id:string;room_id?:string|null;host_person_id?:string|null;visitor_name:string;visitor_phone?:string|null;purpose:string;expected_start_at:string;expected_end_at:string;status:string;created_by:string;approved_by?:string|null;approved_at?:string|null;checked_in_at?:string|null;checked_out_at?:string|null;created_at:string};
@@ -20,6 +21,7 @@ export function VisitorManagementPage(){
   const canManage=["TENANT_OWNER","TENANT_ADMIN","PROPERTY_MANAGER"].includes(role);
   const canOperate=!!role&&role!=="VIEWER";
   const [organizations,setOrganizations]=useState<Organization[]>([]);
+  const [buildings,setBuildings]=useState<Building[]>([]);
   const [rooms,setRooms]=useState<Room[]>([]);
   const [people,setPeople]=useState<Person[]>([]);
   const [passes,setPasses]=useState<VisitorPass[]>([]);
@@ -40,22 +42,23 @@ export function VisitorManagementPage(){
   const [startAt,setStartAt]=useState(()=>localDateTime(new Date()));
   const [endAt,setEndAt]=useState(()=>localDateTime(new Date(Date.now()+60*60*1000)));
 
-  const buildingById=useMemo(()=>Object.fromEntries(rooms.map(x=>[x.id,x])),[rooms]);
+  const buildingById=useMemo(()=>Object.fromEntries(buildings.map(x=>[x.id,x])),[buildings]);
   const peopleById=useMemo(()=>Object.fromEntries(people.map(x=>[x.id,x])),[people]);
-  const orgRooms=rooms;
+  const orgRooms=rooms.filter(x=>buildingById[x.building_id]?.organization_id===organizationId);
   const orgPeople=people.filter(x=>x.is_active&&x.organization_id===organizationId);
   const filtered=passes.filter(x=>(!organizationFilter||x.organization_id===organizationFilter)&&(statusFilter==="all"||x.status===statusFilter));
   const selected=passes.find(x=>x.id===selectedId);
 
   const loadData=useCallback(async()=>{
     if(!token)return;
-    const [orgs,units,persons,result]=await Promise.all([
+    const [orgs,bldgs,units,persons,result]=await Promise.all([
       apiRequest<Organization[]>("/organizations",token),
+      apiRequest<Building[]>("/buildings",token),
       apiRequest<Room[]>("/rooms",token),
       apiRequest<Person[]>("/persons",token),
       apiRequest<{items:VisitorPass[];total:number}>("/visitors?limit=100",token),
     ]);
-    setOrganizations(orgs);setRooms(units);setPeople(persons);setPasses(result.items);
+    setOrganizations(orgs);setBuildings(bldgs);setRooms(units);setPeople(persons);setPasses(result.items);
     setOrganizationId(current=>orgs.some(x=>x.id===current)?current:orgs[0]?.id||"");
     setSelectedId(current=>result.items.some(x=>x.id===current)?current:result.items[0]?.id||"");
   },[token]);
