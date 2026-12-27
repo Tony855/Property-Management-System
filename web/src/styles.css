@@ -58,3 +58,6 @@
 .suggestion-actions select{border:1px solid #d9e2ec;border-radius:7px;padding:7px;font-size:10px}
 .suggestion-actions small{font-size:10px;color:#627d98;line-height:1.4}
 @media(max-width:720px){.finance-recon-page .recon-import-grid,.recon-toolbar{grid-template-columns:1fr}.batch-item{align-items:flex-start;flex-direction:column}.batch-stats{text-align:left}}
+
+.recon-pagination{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:12px 0;color:#627d98;font-size:10px}
+.recon-pagination span{min-width:130px;text-align:center}
