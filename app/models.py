@@ -514,6 +514,7 @@ class BankStatementImport(Base):
     __tablename__ = "bank_statement_imports"
     __table_args__ = (
         UniqueConstraint("organization_id", "file_sha256", name="uq_bank_statement_org_hash"),
+        Index("ix_bank_statement_imports_org_time", "organization_id", "imported_at"),
         CheckConstraint("length(trim(source_file_name)) > 0", name="ck_bank_statement_file_name"),
         CheckConstraint("length(file_sha256) = 64 AND file_sha256 !~ '[^0-9a-f]'", name="ck_bank_statement_sha256"),
         CheckConstraint("currency = 'USD'", name="ck_bank_statement_currency_usd"),
