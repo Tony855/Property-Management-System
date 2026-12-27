@@ -239,3 +239,23 @@ def test_rejected_suggestion_remains_audited_and_is_not_reoffered(client):
         "payment_id": payment["id"], "reason": "重复拒绝测试",
     })
     assert repeated.status_code == 409
+
+
+def test_fully_reversed_payment_is_not_suggested_or_confirmed(client):
+    organization_id = _create_company(client, "Reversed Payment Company")
+    invoice_id, payment = _create_invoice(client, organization_id)
+    reversal = client.post(f"/payments/{payment['id']}/reversals", json={
+        "amount_usd": "25.00", "reason": "全额退款并冲正原收款",
+    })
+    assert reversal.status_code == 200, reversal.text
+
+    imported, _ = _import_statement(client, organization_id, [_credit_line(reference=invoice_id)])
+    statement_id = imported.json()["id"]
+    suggestions = client.post(f"/finance/bank-statements/{statement_id}/suggest-matches")
+    assert suggestions.status_code == 200
+    assert suggestions.json()["suggestions_created"] == 0
+    line = client.get(f"/finance/bank-statements/{statement_id}/lines").json()["items"][0]
+    confirmed = client.post(f"/finance/bank-statement-lines/{line['id']}/confirm", json={
+        "payment_id": payment["id"], "reason": "尝试匹配已全额冲正支付",
+    })
+    assert confirmed.status_code == 409
