@@ -62,7 +62,8 @@ def pay_invoice(
     try:
         return billing.register_payment(
             db, invoice, payload.amount_usd, payload.method,
-            payload.usdt_tx_hash, payload.received_by, payload.note)
+            payload.usdt_tx_hash, payload.received_by, payload.note,
+            payload.bank_reference)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 
