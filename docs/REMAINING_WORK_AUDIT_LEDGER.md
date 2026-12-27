@@ -473,3 +473,23 @@
 - 新增宽带套餐创建、房间订阅、续费账单生成、只读状态查询和宽带账单列表。
 - 沿用已有水电读数完整性和宽带预付费生命周期后端；GET 状态不触发停机/数据库写入，续费账单付款前不延长服务。
 - 当前无 schema migration；前端测试与 PostgreSQL 18 CI 待完成。
+
+
+## 28. 批次 F 水电与宽带预付费 Web 完成（PR #31）
+
+- PR #31 已合并：`feat(web): add utility meter and prepaid broadband operations`。
+- 最终 HEAD：`96b56607a20fbe8165ccbd11c4400d9e30f1e8f2`。
+- 合并 commit / main HEAD：`5d42028202a437782a70a9bb6dea269927ccabb3`。
+- Web Push/PR CI run `52090409265`、`52090424345` success；Backend Push/PR CI run `52090409273`、`52090424386` success。
+- 前端 TypeScript、Vitest、production build 通过；PostgreSQL 18 全量测试两次均为 159 passed，2275 warnings。
+- 支持水电表登记、读数提交/历史、用量金额账单；宽带套餐、订阅、续费账单、只读状态查询和宽带账单。
+- 宽带状态查询不写数据库；续费付款前不延长服务；水电读数事务和递增约束由后端保持。
+- 无 schema migration。
+
+## 29. 批次 G 财务收款与账单 Web（PR #32 开发中）
+
+- 分支：`feature/web-finance-operations`，基线 main `5d42028202a437782a70a9bb6dea269927ccabb3`。
+- 新增账单列表/筛选、现金/银行转账/USDT 收款登记、部分支付余额、支付历史、退款/冲正、账单 CREDIT/DEBIT 审计调整、公司/宿舍按人数计费。
+- 宽带支付仍按全额支付激活订阅；宽带退款/手工调整继续禁用，因为后端尚未实现服务权益冲回。
+- 后端继续校验金额、余额、唯一交易哈希、银行参考号、组织访问和不可变审计日志；本批无 schema migration。
+- 前端/后端 CI 尚待完成。
