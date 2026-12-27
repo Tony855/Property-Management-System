@@ -101,7 +101,8 @@ def _assignment_out(db: Session, assignment: models.DormitoryBedAssignment) -> d
         "bed_code": bed.bed_code if bed else None,
         "employee_profile_id": assignment.employee_profile_id,
         "stay_request_id": assignment.stay_request_id,
-        "start_date": assignment.start_date, "end_date": assignment.end_date,
+        "start_date": assignment.start_date, "expected_end_date": assignment.expected_end_date,
+        "end_date": assignment.end_date,
         "status": assignment.status, "assigned_by": assignment.assigned_by,
         "ended_by": assignment.ended_by, "end_reason": assignment.end_reason,
     }
@@ -343,6 +344,12 @@ def create_stay_request(payload: StayRequestCreate, db: Session = Depends(get_te
         raise HTTPException(status_code=409, detail="只有在职员工可以申请住宿")
     if payload.expected_end_date and payload.expected_end_date < payload.requested_start_date:
         raise HTTPException(status_code=422, detail="预计退宿日期不能早于入住日期")
+    active_assignment = db.query(models.DormitoryBedAssignment.id).filter(
+        models.DormitoryBedAssignment.employee_profile_id == employee.id,
+        models.DormitoryBedAssignment.status == "ACTIVE",
+    ).first()
+    if active_assignment:
+        raise HTTPException(status_code=409, detail="该员工已有有效住宿床位")
     pending = db.query(models.DormitoryStayRequest.id).filter(
         models.DormitoryStayRequest.employee_profile_id == employee.id,
         models.DormitoryStayRequest.status == "PENDING",
@@ -428,6 +435,7 @@ def approve_stay_request(request_id: str, payload: StayApprove,
     assignment = models.DormitoryBedAssignment(
         id=uuid.uuid4().hex, bed_id=bed.id, employee_profile_id=employee.id,
         stay_request_id=request.id, start_date=request.requested_start_date,
+        expected_end_date=request.expected_end_date,
         status="ACTIVE", assigned_by=context.user_id,
     )
     request.status = "APPROVED"
@@ -530,7 +538,8 @@ def move_bed_assignment(assignment_id: str, payload: BedMove,
     assignment.end_reason = _reason(payload.reason)
     new_assignment = models.DormitoryBedAssignment(
         id=uuid.uuid4().hex, bed_id=new_bed.id, employee_profile_id=employee.id,
-        start_date=payload.effective_date, status="ACTIVE", assigned_by=context.user_id,
+        start_date=payload.effective_date, expected_end_date=assignment.expected_end_date,
+        status="ACTIVE", assigned_by=context.user_id,
     )
     db.add(new_assignment)
     _event(db, employee.id, context.user_id, "BED_TRANSFERRED_OUT", assignment.id, old_bed.id,
