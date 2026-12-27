@@ -6,7 +6,7 @@ import { apiRequest } from "../lib/api";
 type Organization = { id: string; name: string; org_type: string };
 type ImportBatch = { id: string; organization_id: string; source_file_name: string; file_sha256: string; row_count: number; total_credits_usd: number; total_debits_usd: number; status: string; imported_at: string };
 type StatementLine = { id: string; line_number: number; transaction_date: string; amount_usd: number; direction: string; counterparty?: string | null; reference?: string | null; description?: string | null; reconciliation_status: string; matched_payment_id?: string | null };
-type Suggestion = { id: string; payment_id: string; invoice_id?: string | null; confidence_score: number; match_reason: string; latest_decision?: string | null };
+type Suggestion = { id: string; line_id: string; payment_id: string; invoice_id?: string | null; confidence_score: number; match_reason: string; latest_decision?: string | null };
 type ParsedLine = { line_number: number; transaction_date: string; amount_usd: string; direction: "CREDIT" | "DEBIT"; counterparty?: string; reference?: string; description?: string; raw_payload: Record<string, string> };
 
 function parseCsv(source: string): string[][] {
@@ -32,7 +32,12 @@ function parseDate(value: string): string {
   const v = value.trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
   const dmy = v.match(/^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/);
-  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+  if (dmy) {
+    const iso = `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+    const checked = new Date(iso + "T00:00:00Z");
+    if (Number.isNaN(checked.getTime()) || checked.toISOString().slice(0, 10) !== iso) throw new Error(`流水日期无效：${v}`);
+    return iso;
+  }
   const parsed = new Date(v);
   if (Number.isNaN(parsed.getTime())) throw new Error(`无法识别流水日期：${v}`);
   return parsed.toISOString().slice(0, 10);
@@ -69,7 +74,7 @@ async function parseStatementFile(file: File): Promise<{ lines: ParsedLine[]; sh
     headers.forEach((header, i) => { raw_payload[header || `column_${i + 1}`] = values[i] || ""; });
     const rawAmount = (values[amountIndex] || "").replace(/[,$\s]/g, "");
     const amount = Number(rawAmount);
-    if (!Number.isFinite(amount) || amount === 0) throw new Error(`第 ${index + 2} 行金额无效`);
+    if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.000001) throw new Error(`第 ${index + 2} 行金额无效（只支持两位小数）`);
     const direction = normalizeDirection(directionIndex >= 0 ? values[directionIndex] || "" : "", amount);
     return {
       line_number: index + 2,
@@ -96,6 +101,8 @@ export function FinanceReconciliationPage() {
   const [batches, setBatches] = useState<ImportBatch[]>([]);
   const [selectedImportId, setSelectedImportId] = useState("");
   const [lines, setLines] = useState<StatementLine[]>([]);
+  const [lineTotal, setLineTotal] = useState(0);
+  const [lineOffset, setLineOffset] = useState(0);
   const [suggestions, setSuggestions] = useState<Record<string, Suggestion[]>>({});
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [file, setFile] = useState<File | null>(null);
@@ -109,7 +116,8 @@ export function FinanceReconciliationPage() {
   const [notice, setNotice] = useState("");
 
   const selectedBatch = useMemo(() => batches.find(x => x.id === selectedImportId), [batches, selectedImportId]);
-  const visibleLines = useMemo(() => statusFilter === "ALL" ? lines : lines.filter(x => x.reconciliation_status === statusFilter), [lines, statusFilter]);
+  const visibleLines = lines;
+  const linePageSize = 100;
 
   const loadOrganizations = useCallback(async () => {
     if (!token) return;
@@ -126,31 +134,38 @@ export function FinanceReconciliationPage() {
   }, [token, organizationId]);
 
   const loadLines = useCallback(async () => {
-    if (!token || !selectedImportId) { setLines([]); setSuggestions({}); return; }
-    const result = await apiRequest<{items: StatementLine[]; total: number}>(`/finance/bank-statements/${selectedImportId}/lines?limit=500`, token);
-    setLines(result.items);
-    const pending = result.items.filter(x => x.reconciliation_status === "SUGGESTED");
-    const entries = await Promise.all(pending.map(async line => {
-      const data = await apiRequest<Suggestion[]>(`/finance/bank-statement-lines/${line.id}/suggestions`, token);
-      return [line.id, data] as const;
-    }));
-    setSuggestions(Object.fromEntries(entries));
-  }, [token, selectedImportId]);
+    if (!token || !selectedImportId) { setLines([]); setLineTotal(0); setSuggestions({}); return; }
+    const params = new URLSearchParams({ limit: String(linePageSize), offset: String(lineOffset) });
+    if (statusFilter !== "ALL") params.set("status", statusFilter);
+    const result = await apiRequest<{items: StatementLine[]; total: number}>(`/finance/bank-statements/${selectedImportId}/lines?${params.toString()}`, token);
+    setLines(result.items); setLineTotal(result.total);
+    const pendingIds = result.items.filter(x => x.reconciliation_status === "SUGGESTED").map(x => x.id);
+    if (!pendingIds.length) { setSuggestions({}); return; }
+    const suggestionParams = new URLSearchParams();
+    pendingIds.forEach(id => suggestionParams.append("line_ids", id));
+    const data = await apiRequest<Suggestion[]>(`/finance/bank-statements/${selectedImportId}/suggestions?${suggestionParams.toString()}`, token);
+    const grouped: Record<string, Suggestion[]> = {};
+    data.forEach(item => { (grouped[item.line_id] ||= []).push(item); });
+    setSuggestions(grouped);
+  }, [token, selectedImportId, lineOffset, statusFilter]);
 
   useEffect(() => {
     setLoading(true);
     loadOrganizations().catch(e => setError(errorText(e))).finally(() => setLoading(false));
   }, [loadOrganizations]);
+  useEffect(() => { setSelectedImportId(""); setLineOffset(0); }, [organizationId]);
+  useEffect(() => { setLineOffset(0); }, [selectedImportId, statusFilter]);
   useEffect(() => { loadBatches().catch(e => setError(errorText(e))); }, [loadBatches]);
   useEffect(() => { loadLines().catch(e => setError(errorText(e))); }, [loadLines]);
 
-  async function perform(key: string, action: () => Promise<unknown>, success: string, refresh = true) {
+  async function perform(key: string, action: () => Promise<unknown>, success: string, refresh = true): Promise<boolean> {
     setBusy(key); setError(""); setNotice("");
     try {
       await action();
       setNotice(success);
-      if (refresh) { await loadLines(); await loadBatches(); }
-    } catch (e) { setError(errorText(e)); }
+      if (refresh) { await loadBatches(); await loadLines(); }
+      return true;
+    } catch (e) { setError(errorText(e)); return false; }
     finally { setBusy(""); }
   }
 
@@ -166,13 +181,13 @@ export function FinanceReconciliationPage() {
 
   async function importFile() {
     if (!file || !preview.length || !organizationId || !fileHash) return;
-    await perform("import", () => apiRequest("/finance/bank-statements/import", token, {
+    const imported = await perform("import", () => apiRequest("/finance/bank-statements/import", token, {
       method: "POST", body: JSON.stringify({
         organization_id: organizationId, source_file_name: file.name,
         file_sha256: fileHash, lines: preview,
       }),
     }), "银行流水导入成功");
-    setFile(null); setPreview([]); setFileHash("");
+    if (imported) { setFile(null); setPreview([]); setFileHash(""); }
   }
 
   async function suggestMatches() {
@@ -203,6 +218,7 @@ export function FinanceReconciliationPage() {
   if (session?.kind !== "tenant") return null;
   return <div className="page-stack finance-recon-page">
     <div className="page-heading"><div><span className="eyebrow">FINANCE OPERATIONS</span><h1>银行流水与收款对账</h1><p>导入银行 CSV，生成候选支付匹配，再由有权限的财务人员人工确认。</p></div><button className="button button-secondary" onClick={() => { void loadBatches(); void loadLines(); }}><RefreshCw size={16}/>刷新</button></div>
+    {loading && <div className="loading">正在加载对账组织…</div>}
     {error && <div className="alert alert-error" role="alert">{error}</div>}
     {notice && <div className="alert alert-success" role="status">{notice}</div>}
     <section className="panel">
@@ -220,8 +236,9 @@ export function FinanceReconciliationPage() {
     </section>
     {selectedBatch && <section className="panel">
       <div className="panel-heading"><div><h2>流水匹配审核</h2><p>{selectedBatch.source_file_name} · {selectedBatch.file_sha256}</p></div><button className="button button-primary" disabled={!!busy} onClick={() => void suggestMatches()}><Search size={16}/>生成匹配建议</button></div>
-      <div className="recon-toolbar"><label>状态筛选<select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="ALL">全部</option><option value="UNMATCHED">未匹配</option><option value="SUGGESTED">有建议</option><option value="MATCHED">已匹配</option><option value="IGNORED">已忽略</option></select></label><label>人工审核原因<input value={reason} onChange={e => setReason(e.target.value)} minLength={3}/></label></div>
-      <div className="table-scroll"><table className="recon-lines"><thead><tr><th>日期 / 行号</th><th>方向</th><th>金额 USD</th><th>交易信息</th><th>状态</th><th>匹配建议 / 操作</th></tr></thead><tbody>{visibleLines.map(line => <tr key={line.id}><td>{line.transaction_date}<small className="table-sub">#{line.line_number}</small></td><td>{line.direction}</td><td>{Number(line.amount_usd).toFixed(2)}</td><td>{line.counterparty || "—"}<small className="table-sub">{line.reference || line.description || ""}</small></td><td>{line.reconciliation_status}</td><td>{line.reconciliation_status === "SUGGESTED" ? <div className="suggestion-actions"><select value={selectedPayment[line.id] || ""} onChange={e => setSelectedPayment(v => ({...v,[line.id]:e.target.value}))}><option value="">选择支付记录</option>{(suggestions[line.id] || []).filter(x => x.latest_decision !== "REJECTED").map(x => <option key={x.payment_id} value={x.payment_id}>{x.payment_id.slice(0,10)} · {x.confidence_score}% · 发票 {x.invoice_id?.slice(0,8) || "—"}</option>)}</select>{(suggestions[line.id] || []).map(x => <small key={x.id}>{x.confidence_score}%：{x.match_reason}{x.latest_decision ? `（${x.latest_decision}）` : ""}</small>)}<div className="button-row"><button className="button button-primary button-small" disabled={!!busy || reason.trim().length < 3} onClick={() => void confirm(line)}><CheckCircle2 size={14}/>确认匹配</button><button className="button button-ghost button-small" disabled={!!busy || reason.trim().length < 3 || !selectedPayment[line.id]} onClick={() => void reject(line,selectedPayment[line.id])}>拒绝建议</button></div></div> : line.reconciliation_status === "UNMATCHED" || line.reconciliation_status === "SUGGESTED" ? <button className="button button-ghost button-small" disabled={!!busy || reason.trim().length < 3} onClick={() => void ignore(line)}><Ban size={14}/>忽略</button> : line.matched_payment_id ? <small>支付 {line.matched_payment_id.slice(0,12)}</small> : "—"}</td></tr>)}{visibleLines.length === 0 && <tr><td colSpan={6} className="muted">没有符合当前筛选条件的流水。</td></tr>}</tbody></table></div>
+      <div className="recon-toolbar"><label>状态筛选<select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setLineOffset(0); }}><option value="ALL">全部</option><option value="UNMATCHED">未匹配</option><option value="SUGGESTED">有建议</option><option value="MATCHED">已匹配</option><option value="IGNORED">已忽略</option></select></label><label>人工审核原因<input value={reason} onChange={e => setReason(e.target.value)} minLength={3}/></label></div>
+      <div className="recon-pagination"><button className="button button-ghost button-small" disabled={lineOffset <= 0 || !!busy} onClick={() => setLineOffset(Math.max(0,lineOffset-linePageSize))}>上一页</button><span>显示 {lineTotal ? lineOffset + 1 : 0}–{Math.min(lineOffset + lines.length,lineTotal)} / {lineTotal} 行</span><button className="button button-ghost button-small" disabled={lineOffset + linePageSize >= lineTotal || !!busy} onClick={() => setLineOffset(lineOffset+linePageSize)}>下一页</button></div>
+      <div className="table-scroll"><table className="recon-lines"><thead><tr><th>日期 / 行号</th><th>方向</th><th>金额 USD</th><th>交易信息</th><th>状态</th><th>匹配建议 / 操作</th></tr></thead><tbody>{visibleLines.map(line => <tr key={line.id}><td>{line.transaction_date}<small className="table-sub">#{line.line_number}</small></td><td>{line.direction}</td><td>{Number(line.amount_usd).toFixed(2)}</td><td>{line.counterparty || "—"}<small className="table-sub">{line.reference || line.description || ""}</small></td><td>{line.reconciliation_status}</td><td>{line.reconciliation_status === "SUGGESTED" ? <div className="suggestion-actions"><select value={selectedPayment[line.id] || ""} onChange={e => setSelectedPayment(v => ({...v,[line.id]:e.target.value}))}><option value="">选择支付记录</option>{(suggestions[line.id] || []).filter(x => x.latest_decision !== "REJECTED").map(x => <option key={x.payment_id} value={x.payment_id}>{x.payment_id.slice(0,10)} · {x.confidence_score}% · 发票 {x.invoice_id?.slice(0,8) || "—"}</option>)}</select>{(suggestions[line.id] || []).map(x => <small key={x.id}>{x.confidence_score}%：{x.match_reason}{x.latest_decision ? `（${x.latest_decision}）` : ""}</small>)}<div className="button-row"><button className="button button-primary button-small" disabled={!!busy || reason.trim().length < 3} onClick={() => void confirm(line)}><CheckCircle2 size={14}/>确认匹配</button><button className="button button-ghost button-small" disabled={!!busy || reason.trim().length < 3 || !selectedPayment[line.id]} onClick={() => void reject(line,selectedPayment[line.id])}>拒绝建议</button><button className="button button-ghost button-small" disabled={!!busy || reason.trim().length < 3} onClick={() => void ignore(line)}><Ban size={14}/>忽略</button></div></div> : line.reconciliation_status === "UNMATCHED" ? <button className="button button-ghost button-small" disabled={!!busy || reason.trim().length < 3} onClick={() => void ignore(line)}><Ban size={14}/>忽略</button> : line.matched_payment_id ? <small>支付 {line.matched_payment_id.slice(0,12)}</small> : "—"}</td></tr>)}{visibleLines.length === 0 && <tr><td colSpan={6} className="muted">没有符合当前筛选条件的流水。</td></tr>}</tbody></table></div>
     </section>}
     <p className="muted">重要：匹配建议不会自动入账。人工确认只关联已登记的 BANK_TRANSFER 支付，不会自动创建收款或修改发票金额。现金、USDT、已全额冲正支付及跨组织支付均不能匹配。</p>
   </div>;
