@@ -91,6 +91,7 @@ def test_existing_identity_invitation_is_verified_single_use_and_audited(client)
         )
         assert accepted.status_code == 200, accepted.text
         assert accepted.json()["role"] == "STAFF"
+        assert accepted.json()["tenant_slug"] == "test-tenant"
         assert accepted.json()["invitation_status"] == "ACCEPTED"
 
         replay = client.post(
