@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app import models, schemas
-from app.access_control import ADMIN_ROLES, accessible_organization_ids, require_organization_access
+from app.access_control import ADMIN_ROLES, OrganizationAccessGrant, accessible_organization_ids, require_organization_access
 from app.platform_models import PlatformMembership, PlatformUser
 from app.resource_scope import require_person_access, require_room_access
 from app.tenancy import TenantContext, get_tenant_context, get_tenant_db, platform_session
@@ -192,6 +192,14 @@ def assign_work_order(
             ).one_or_none()
             if membership is None or membership.role == "VIEWER":
                 raise HTTPException(status_code=422, detail="分派目标不是该租户的有效可执行成员")
+            if membership.role not in ADMIN_ROLES:
+                organization_grant = db.query(OrganizationAccessGrant).filter(
+                    OrganizationAccessGrant.user_id == target_id,
+                    OrganizationAccessGrant.organization_id == record.organization_id,
+                    OrganizationAccessGrant.can_read.is_(True),
+                ).one_or_none()
+                if organization_grant is None:
+                    raise HTTPException(status_code=422, detail="分派目标没有该组织的读取权限")
         finally:
             platform_db.close()
     previous = record.assigned_user_id
