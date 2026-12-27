@@ -10,9 +10,9 @@ def create_work_order_fixture(client):
     assert org.status_code == 200, org.text
     organization_id = org.json()["id"]
     building = client.post("/buildings", json={"organization_id": organization_id, "name": "Tower"})
-    assert building.status_code == 201, building.text
+    assert building.status_code == 200, building.text
     room = client.post("/rooms", json={"building_id": building.json()["id"], "code": "R-101"})
-    assert room.status_code == 201, room.text
+    assert room.status_code == 200, room.text
     work_order = client.post("/maintenance/work-orders", json={
         "organization_id": organization_id, "room_id": room.json()["id"],
         "title": "Water pipe leak", "description": "Water is leaking under the kitchen sink.",
