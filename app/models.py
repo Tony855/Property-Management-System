@@ -200,13 +200,13 @@ class AccessCredential(Base):
     """门禁权限(房卡/密码/二维码等的逻辑记录,不对接具体硬件)"""
     __tablename__ = "access_credentials"
     __table_args__ = (
-        UniqueConstraint("credential_code", name="uq_access_credentials_code"),
+        UniqueConstraint("credential_hash", name="uq_access_credentials_hash"),
     )
 
     id = Column(String(32), primary_key=True, default=gen_id)
     person_id = Column(String(32), ForeignKey("persons.id"), nullable=False)
     room_id = Column(String(32), ForeignKey("rooms.id"), nullable=False)
-    credential_code = Column(String(100), nullable=False)
+    credential_hash = Column(String(64), nullable=False)
     status = Column(Enum(CredentialStatus), default=CredentialStatus.ACTIVE)
     valid_from = Column(Date)
     valid_to = Column(Date)
