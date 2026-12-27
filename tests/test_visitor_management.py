@@ -64,6 +64,15 @@ def test_visitor_pass_approval_checkin_checkout_and_immutable_timeline(client):
     assert client.post(f"/visitors/{visitor['id']}/check-in", json={}).status_code == 409
 
 
+def test_visitor_pass_requires_timezone_aware_timestamps(client):
+    organization, room, person = _setup_property(client)
+    now = datetime.now(timezone.utc)
+    payload = _visitor_payload(organization, room, person)
+    payload["expected_start_at"] = now.replace(tzinfo=None).isoformat()
+    response = client.post("/visitors", json=payload)
+    assert response.status_code == 422
+
+
 def test_visitor_pass_rejects_cross_organization_room_and_invalid_time(client):
     organization, room, person = _setup_property(client)
     other = client.post("/organizations", json={
