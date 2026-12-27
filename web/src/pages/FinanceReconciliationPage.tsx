@@ -164,7 +164,10 @@ export function FinanceReconciliationPage() {
     try {
       await action();
       setNotice(success);
-      if (refresh) { await loadBatches(); await loadLines(); }
+      if (refresh) {
+        try { await loadBatches(); await loadLines(); }
+        catch (e) { setError("操作已成功，但刷新列表失败：" + errorText(e)); }
+      }
       return true;
     } catch (e) { setError(errorText(e)); return false; }
     finally { setBusy(""); }
