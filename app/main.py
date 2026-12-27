@@ -32,6 +32,7 @@ for router in (
 ):
     app.include_router(router)
 app.include_router(dormitory.router)
+app.include_router(finance_reconciliation.router)
 app.include_router(resource_access.router)
 app.include_router(platform_billing.router)
 app.include_router(tenant_members.router)
