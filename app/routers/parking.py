@@ -111,6 +111,8 @@ def update_parking_space_status(
     _require_manager(context)
     space = _get_space(db, space_id, lock=True)
     _require_org_write(db, context, space.organization_id)
+    if payload.status.value == "OCCUPIED" and space.status != "OCCUPIED":
+        raise HTTPException(status_code=422, detail="停车位占用状态只能由车辆入场流程设置")
     if space.status == "OCCUPIED" and payload.status.value != "OCCUPIED":
         raise HTTPException(status_code=409, detail="停车位有车辆停放，不能修改状态")
     active_session = db.query(models.ParkingSession.id).filter(
