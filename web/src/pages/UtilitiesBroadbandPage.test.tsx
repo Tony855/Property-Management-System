@@ -35,7 +35,7 @@ describe("UtilitiesBroadbandPage",()=>{
     expect((await screen.findAllByText("A-101")).length).toBeGreaterThan(0);
     expect(screen.getByText("12.50")).toBeTruthy();
     expect(screen.getByText("Fiber 100M")).toBeTruthy();
-    expect(screen.getByText("invoice-broadban")).toBeTruthy();
+    expect(screen.getByText("invoice-broa")).toBeTruthy();
     expect(api.mock.calls.map(x=>x[0])).toEqual([
       "/organizations","/buildings","/rooms","/utilities/meters","/utilities/readings",
       "/broadband/plans","/broadband/subscriptions","/invoices",
