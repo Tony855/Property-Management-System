@@ -7,7 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.database import engine
 from app.tenancy import dispose_platform_engine, dispose_tenant_engines
 from app.routers import (
-    access, auth, broadband, contracts, device_gateway, dormitory, finance_reconciliation, maintenance, organizations, payments, persons, rooms, utilities, resource_access, platform_billing, tenant_members, tenant_devices, platform_admin, visitors,
+    access, auth, broadband, contracts, device_gateway, dormitory, finance_reconciliation, maintenance, organizations, payments, persons, rooms, utilities, resource_access, platform_billing, tenant_members, tenant_devices, platform_admin, visitors, parking,
 )
 
 app = FastAPI(
@@ -35,6 +35,7 @@ app.include_router(dormitory.router)
 app.include_router(finance_reconciliation.router)
 app.include_router(maintenance.router)
 app.include_router(visitors.router)
+app.include_router(parking.router)
 app.include_router(resource_access.router)
 app.include_router(platform_billing.router)
 app.include_router(tenant_members.router)

@@ -118,6 +118,22 @@ class VisitorStatus(str, enum.Enum):
     CHECKED_IN = "CHECKED_IN"
     CHECKED_OUT = "CHECKED_OUT"
 
+class ParkingSpaceStatus(str, enum.Enum):
+    AVAILABLE = "AVAILABLE"
+    OCCUPIED = "OCCUPIED"
+    MAINTENANCE = "MAINTENANCE"
+    INACTIVE = "INACTIVE"
+
+
+class ParkingPermitStatus(str, enum.Enum):
+    ACTIVE = "ACTIVE"
+    REVOKED = "REVOKED"
+
+
+class ParkingSessionStatus(str, enum.Enum):
+    IN_PARKING = "IN_PARKING"
+    COMPLETED = "COMPLETED"
+
 
 # --------------------------------------------------------------------------
 # 组织(物业 / 公司 / 宿舍 / 出租房业主单元)
@@ -728,5 +744,111 @@ class VisitorPassEvent(Base):
     visitor_pass_id = Column(String(32), ForeignKey("visitor_passes.id", ondelete="RESTRICT"), nullable=False)
     actor_user_id = Column(String(36), nullable=False)
     event_type = Column(String(24), nullable=False)
+    note = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+# --------------------------------------------------------------------------
+# 停车位、车辆、停车许可与进出场记录
+# --------------------------------------------------------------------------
+
+class ParkingSpace(Base):
+    __tablename__ = "parking_spaces"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "space_code", name="uq_parking_space_org_code"),
+        CheckConstraint("status IN ('AVAILABLE', 'OCCUPIED', 'MAINTENANCE', 'INACTIVE')", name="ck_parking_space_status"),
+        CheckConstraint("hourly_rate_usd >= 0", name="ck_parking_space_hourly_rate"),
+        Index("ix_parking_spaces_org_status", "organization_id", "status"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    organization_id = Column(String(32), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False)
+    space_code = Column(String(40), nullable=False)
+    location = Column(String(160), nullable=True)
+    hourly_rate_usd = Column(Numeric(12, 2), nullable=False, default=0)
+    status = Column(String(20), nullable=False, default="AVAILABLE")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class Vehicle(Base):
+    __tablename__ = "vehicles"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "plate_number", name="uq_vehicle_org_plate"),
+        CheckConstraint("vehicle_type IN ('CAR', 'MOTORCYCLE', 'TRUCK', 'OTHER')", name="ck_vehicle_type"),
+        Index("ix_vehicles_org_active", "organization_id", "is_active"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    organization_id = Column(String(32), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False)
+    person_id = Column(String(32), ForeignKey("persons.id", ondelete="RESTRICT"), nullable=True)
+    plate_number = Column(String(32), nullable=False)
+    vehicle_type = Column(String(16), nullable=False, default="CAR")
+    make_model = Column(String(120), nullable=True)
+    color = Column(String(40), nullable=True)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class ParkingPermit(Base):
+    __tablename__ = "parking_permits"
+    __table_args__ = (
+        CheckConstraint("status IN ('ACTIVE', 'REVOKED')", name="ck_parking_permit_status"),
+        CheckConstraint("valid_to IS NULL OR valid_to >= valid_from", name="ck_parking_permit_dates"),
+        Index("ix_parking_permits_vehicle_status", "vehicle_id", "status"),
+        Index("uq_parking_active_permit_vehicle", "vehicle_id", unique=True, postgresql_where=text("status = 'ACTIVE'")),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    organization_id = Column(String(32), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False)
+    vehicle_id = Column(String(32), ForeignKey("vehicles.id", ondelete="RESTRICT"), nullable=False)
+    space_id = Column(String(32), ForeignKey("parking_spaces.id", ondelete="RESTRICT"), nullable=True)
+    valid_from = Column(DateTime(timezone=True), nullable=False)
+    valid_to = Column(DateTime(timezone=True), nullable=True)
+    status = Column(String(16), nullable=False, default="ACTIVE")
+    created_by = Column(String(36), nullable=False)
+    revoked_by = Column(String(36), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class ParkingSession(Base):
+    __tablename__ = "parking_sessions"
+    __table_args__ = (
+        CheckConstraint("status IN ('IN_PARKING', 'COMPLETED')", name="ck_parking_session_status"),
+        CheckConstraint("exit_at IS NULL OR exit_at >= entry_at", name="ck_parking_session_times"),
+        CheckConstraint("fee_amount_usd >= 0 AND hourly_rate_snapshot_usd >= 0 AND billable_hours >= 0", name="ck_parking_session_fee"),
+        Index("uq_parking_active_vehicle_session", "vehicle_id", unique=True, postgresql_where=text("status = 'IN_PARKING'")),
+        Index("uq_parking_active_space_session", "space_id", unique=True, postgresql_where=text("status = 'IN_PARKING'")),
+        Index("ix_parking_sessions_org_status_entry", "organization_id", "status", "entry_at"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    organization_id = Column(String(32), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False)
+    vehicle_id = Column(String(32), ForeignKey("vehicles.id", ondelete="RESTRICT"), nullable=False)
+    space_id = Column(String(32), ForeignKey("parking_spaces.id", ondelete="RESTRICT"), nullable=False)
+    permit_id = Column(String(32), ForeignKey("parking_permits.id", ondelete="RESTRICT"), nullable=False)
+    invoice_id = Column(String(32), ForeignKey("invoices.id", ondelete="RESTRICT"), nullable=True)
+    entry_at = Column(DateTime(timezone=True), nullable=False)
+    exit_at = Column(DateTime(timezone=True), nullable=True)
+    hourly_rate_snapshot_usd = Column(Numeric(12, 2), nullable=False, default=0)
+    billable_hours = Column(Integer, nullable=False, default=0)
+    fee_amount_usd = Column(Numeric(12, 2), nullable=False, default=0)
+    status = Column(String(20), nullable=False, default="IN_PARKING")
+    checked_in_by = Column(String(36), nullable=False)
+    checked_out_by = Column(String(36), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class ParkingSessionEvent(Base):
+    __tablename__ = "parking_session_events"
+    __table_args__ = (
+        CheckConstraint("event_type IN ('ENTRY', 'EXIT')", name="ck_parking_session_event_type"),
+        Index("ix_parking_session_events_session_time", "session_id", "created_at"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    session_id = Column(String(32), ForeignKey("parking_sessions.id", ondelete="RESTRICT"), nullable=False)
+    actor_user_id = Column(String(36), nullable=False)
+    event_type = Column(String(16), nullable=False)
     note = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))

@@ -19,6 +19,7 @@ import { TenantMembersPage } from "./pages/TenantMembersPage";
 import { InvitationAcceptPage } from "./pages/InvitationAcceptPage";
 import { MaintenanceWorkOrdersPage } from "./pages/MaintenanceWorkOrdersPage";
 import { VisitorManagementPage } from "./pages/VisitorManagementPage";
+import { ParkingManagementPage } from "./pages/ParkingManagementPage";
 
 export default function App() {
   return <AuthProvider><BrowserRouter><Routes>
@@ -42,6 +43,7 @@ export default function App() {
       <Route path="members" element={<TenantMembersPage/>}/>
       <Route path="maintenance" element={<MaintenanceWorkOrdersPage/>}/>
       <Route path="visitors" element={<VisitorManagementPage/>}/>
+      <Route path="parking" element={<ParkingManagementPage/>}/>
     </Route>
     <Route path="*" element={<Navigate to="/login" replace/>}/>
   </Routes></BrowserRouter></AuthProvider>;
