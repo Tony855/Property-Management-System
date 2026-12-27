@@ -321,3 +321,18 @@
 - 批次 D 启动：银行流水导入与支付对账建议、人工确认、重复匹配保护、对账审计；后续继续设备心跳/在线状态、密钥轮换和运营可观测性。
 - 当前分支：`feature/finance-reconciliation-operations`。
 - 生产 scheduler 主机启用、TLS、备份恢复、外部集成与真实部署仍未取得证据，不得标记为完成。
+
+
+## 14. 批次 D / 银行流水对账开发中（2026-12-27）
+
+- 分支：`feature/finance-reconciliation-operations`，基线 main `2f96a2ee57bb370a441fef37e398ff73f40a8f96`。
+- 新增模型：BankStatementImport、BankStatementLine、BankStatementMatchSuggestion、BankStatementMatchDecision。
+- 新 migration：`0009_bank_recon`，down_revision `0008_dormitory_lifecycle`。
+- 新 API：银行流水导入、批次/明细列表、候选匹配建议、候选拒绝、人工确认、忽略非收款流水。
+- 对账候选限定同组织、金额精确到 USD 0.01、支付日期 ±3 天；参考号只提高建议分，不自动确认。
+- 一笔 Payment 最多匹配一条流水；同文件 SHA-256 防重复；流水源字段、匹配建议、人工决策由 PostgreSQL 触发器保护为不可变。
+- 人工确认只关联既有 Payment，不创建 Payment、不更新 Invoice paid_amount/status；已全额冲正的 Payment 不可匹配。
+- 新增测试：导入/建议/确认、重复文件、重复支付匹配、跨组织拒绝、DEBIT 忽略、源字段和决策不可变、拒绝建议不再推荐。
+- 新文档：`docs/BANK_STATEMENT_RECONCILIATION.md`。
+- 当前 PR #25 计划用于批次 D 后端对账功能；PostgreSQL 18 CI 尚未完成，当前不能合并。
+- 银行 CSV/Excel 解析 UI、银行 Open API、多币种、拆分/合并入账、设备心跳和在线状态仍待后续交付。
