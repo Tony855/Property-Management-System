@@ -26,7 +26,8 @@ export function FinanceOperationsPage(){
   const [notice,setNotice]=useState("");
   const [statusFilter,setStatusFilter]=useState("all");
   const [typeFilter,setTypeFilter]=useState("all");
-  const [selectedInvoiceId,setSelectedInvoiceId]=useState("");
+  const [paymentInvoiceId,setPaymentInvoiceId]=useState("");
+  const [adjustmentInvoiceId,setAdjustmentInvoiceId]=useState("");
   const [selectedPaymentId,setSelectedPaymentId]=useState("");
   const [paymentAmount,setPaymentAmount]=useState("");
   const [paymentMethod,setPaymentMethod]=useState("cash");
@@ -46,7 +47,8 @@ export function FinanceOperationsPage(){
   const [adjustments,setAdjustments]=useState<Adjustment[]>([]);
 
   const invoiceById=useMemo(()=>Object.fromEntries(invoices.map(x=>[x.id,x])),[invoices]);
-  const selectedInvoice=invoiceById[selectedInvoiceId] as Invoice|undefined;
+  const selectedPaymentInvoice=invoiceById[paymentInvoiceId] as Invoice|undefined;
+  const selectedAdjustmentInvoice=invoiceById[adjustmentInvoiceId] as Invoice|undefined;
   const selectedPayment=payments.find(x=>x.id===selectedPaymentId);
   const filteredInvoices=useMemo(()=>invoices.filter(x=>(statusFilter==="all"||x.status.toLowerCase()===statusFilter)&&(typeFilter==="all"||x.invoice_type.toLowerCase()===typeFilter)),[invoices,statusFilter,typeFilter]);
   const unpaidInvoices=useMemo(()=>invoices.filter(x=>["unpaid","partially_paid"].includes(x.status.toLowerCase())&&Number(x.amount_usd)>Number(x.paid_amount_usd)),[invoices]);
@@ -60,7 +62,8 @@ export function FinanceOperationsPage(){
       apiRequest<Payment[]>("/payments",token),
     ]);
     setOrganizations(orgs);setInvoices(bills);setPayments(paid);
-    setSelectedInvoiceId(current=>bills.some(x=>x.id===current)?current:unpaidInvoices[0]?.id||bills.find(x=>["unpaid","partially_paid"].includes(x.status.toLowerCase()))?.id||"");
+    setPaymentInvoiceId(current=>bills.some(x=>x.id===current&&["unpaid","partially_paid"].includes(x.status.toLowerCase()))?current:bills.find(x=>["unpaid","partially_paid"].includes(x.status.toLowerCase()))?.id||"");
+    setAdjustmentInvoiceId(current=>bills.some(x=>x.id===current&&x.invoice_type.toLowerCase()!=="broadband")?current:bills.find(x=>x.invoice_type.toLowerCase()!=="broadband"&&x.status.toLowerCase()!=="void")?.id||"");
     setHeadcountOrg(current=>orgs.some(x=>x.id===current)?current:orgs.find(x=>["company","dormitory"].includes(x.org_type.toLowerCase()))?.id||"");
   },[token]);
 
@@ -72,7 +75,11 @@ export function FinanceOperationsPage(){
 
   function submitPayment(event:FormEvent){
     event.preventDefault();
-    const amount=Number(paymentAmount),balance=selectedInvoice?Number(selectedInvoice.amount_usd)-Number(selectedInvoice.paid_amount_usd):0;
+    const amount=Number(paymentAmount);
+    const selectedInvoice=selectedPaymentInvoice;
+    const balance=selectedInvoice?Number(selectedInvoice.amount_usd)-Number(selectedInvoice.paid_amount_usd):0;
+    const selectedInvoice=selectedPaymentInvoice;
+    const balance=selectedInvoice?Number(selectedInvoice.amount_usd)-Number(selectedInvoice.paid_amount_usd):0;
     if(!selectedInvoice||!Number.isFinite(amount)||amount<=0||amount>balance){setError("支付金额必须大于 0 且不能超过账单未付余额。");return;}
     if(paymentMethod==="usdt"&&!usdtHash.trim()){setError("USDT 支付必须填写链上交易哈希。");return;}
     if(paymentMethod==="bank_transfer"&&!bankReference.trim()){setError("银行转账必须填写银行流水参考号。");return;}
@@ -100,6 +107,7 @@ export function FinanceOperationsPage(){
   function submitAdjustment(event:FormEvent){
     event.preventDefault();
     const amount=Number(adjustmentAmount);
+    const selectedInvoice=selectedAdjustmentInvoice;
     if(!selectedInvoice||!Number.isFinite(amount)||amount<=0||adjustmentReason.trim().length<3){setError("请选择账单，调整金额必须大于 0，原因至少 3 个字符。");return;}
     if(selectedInvoice.invoice_type.toLowerCase()==="broadband"){setError("宽带账单暂不支持人工调整。");return;}
     setBusy("adjustment");setError("");setNotice("");
@@ -118,13 +126,13 @@ export function FinanceOperationsPage(){
   }
 
   async function loadReversals(paymentId:string){
-    setSelectedPaymentId(paymentId);setBusy("history");
+    setSelectedPaymentId(paymentId);setReversals([]);setBusy("history");
     try{const rows=await apiRequest<Reversal[]>(`/payments/${paymentId}/reversals`,token);setReversals(rows);}
     catch(e){setError(errorMessage(e));}
     finally{setBusy("");}
   }
   async function loadAdjustments(invoiceId:string){
-    setSelectedInvoiceId(invoiceId);setBusy("history");
+    setAdjustmentInvoiceId(invoiceId);setAdjustments([]);setBusy("history");
     try{const rows=await apiRequest<Adjustment[]>(`/invoices/${invoiceId}/adjustments`,token);setAdjustments(rows);}
     catch(e){setError(errorMessage(e));}
     finally{setBusy("");}
@@ -141,22 +149,22 @@ export function FinanceOperationsPage(){
     </div>
     {canManage&&<div className="finance-forms-grid">
       <section className="panel"><div className="panel-heading"><h2><Wallet size={18}/>登记账单收款</h2></div><form className="finance-form" onSubmit={submitPayment}>
-        <label>待收账单<select value={selectedInvoiceId} onChange={e=>{setSelectedInvoiceId(e.target.value);const inv=invoiceById[e.target.value];setPaymentAmount(inv?String(Math.max(0,Number(inv.amount_usd)-Number(inv.paid_amount_usd)).toFixed(2)):"");}} required><option value="">选择未结清账单</option>{unpaidInvoices.map(x=><option key={x.id} value={x.id}>{x.id.slice(0,12)} · {typeLabels[x.invoice_type.toLowerCase()]||x.invoice_type} · 余额 ${(Number(x.amount_usd)-Number(x.paid_amount_usd)).toFixed(2)}</option>)}</select></label>
-        {selectedInvoice&&<small>账单总额 ${Number(selectedInvoice.amount_usd).toFixed(2)} · 已付 ${Number(selectedInvoice.paid_amount_usd).toFixed(2)} · 待收 ${(Number(selectedInvoice.amount_usd)-Number(selectedInvoice.paid_amount_usd)).toFixed(2)}</small>}
+        <label>待收账单<select value={paymentInvoiceId} onChange={e=>{setPaymentInvoiceId(e.target.value);const inv=invoiceById[e.target.value];setPaymentAmount(inv?String(Math.max(0,Number(inv.amount_usd)-Number(inv.paid_amount_usd)).toFixed(2)):"");}} required><option value="">选择未结清账单</option>{unpaidInvoices.map(x=><option key={x.id} value={x.id}>{x.id.slice(0,12)} · {typeLabels[x.invoice_type.toLowerCase()]||x.invoice_type} · 余额 ${(Number(x.amount_usd)-Number(x.paid_amount_usd)).toFixed(2)}</option>)}</select></label>
+        {selectedPaymentInvoice&&<small>账单总额 ${Number(selectedPaymentInvoice.amount_usd).toFixed(2)} · 已付 ${Number(selectedPaymentInvoice.paid_amount_usd).toFixed(2)} · 待收 ${(Number(selectedPaymentInvoice.amount_usd)-Number(selectedPaymentInvoice.paid_amount_usd)).toFixed(2)}</small>}
         <label>支付金额（USD）<input type="number" min="0.01" step="0.01" value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)} required/></label>
         <label>支付方式<select value={paymentMethod} onChange={e=>setPaymentMethod(e.target.value)}><option value="cash">现金</option><option value="bank_transfer">银行转账</option><option value="usdt">USDT</option></select></label>
         {paymentMethod==="bank_transfer"&&<label>银行流水参考号<input value={bankReference} onChange={e=>setBankReference(e.target.value)} maxLength={160} required/></label>}
         {paymentMethod==="usdt"&&<label>USDT 链上交易哈希<input value={usdtHash} onChange={e=>setUsdtHash(e.target.value)} required/></label>}
         <label>收款人<input value={receivedBy} onChange={e=>setReceivedBy(e.target.value)} maxLength={100}/></label>
         <label>备注<input value={paymentNote} onChange={e=>setPaymentNote(e.target.value)} maxLength={500}/></label>
-        <button className="button button-primary" type="submit" disabled={!!busy||!selectedInvoiceId}>{busy==="payment"?"登记中…":"登记收款"}</button>
+        <button className="button button-primary" type="submit" disabled={!!busy||!paymentInvoiceId}>{busy==="payment"?"登记中…":"登记收款"}</button>
       </form></section>
       <section className="panel"><div className="panel-heading"><h2><Scale size={18}/>账单金额调整</h2></div><form className="finance-form" onSubmit={submitAdjustment}>
-        <label>账单<select value={selectedInvoiceId} onChange={e=>setSelectedInvoiceId(e.target.value)} required><option value="">选择账单</option>{invoices.filter(x=>x.invoice_type.toLowerCase()!=="broadband"&&x.status.toLowerCase()!=="void").map(x=><option key={x.id} value={x.id}>{x.id.slice(0,12)} · {typeLabels[x.invoice_type.toLowerCase()]||x.invoice_type}</option>)}</select></label>
+        <label>账单<select value={adjustmentInvoiceId} onChange={e=>setAdjustmentInvoiceId(e.target.value)} required><option value="">选择账单</option>{invoices.filter(x=>x.invoice_type.toLowerCase()!=="broadband"&&x.status.toLowerCase()!=="void").map(x=><option key={x.id} value={x.id}>{x.id.slice(0,12)} · {typeLabels[x.invoice_type.toLowerCase()]||x.invoice_type}</option>)}</select></label>
         <label>调整类型<select value={adjustmentType} onChange={e=>setAdjustmentType(e.target.value)}><option value="CREDIT">减免（CREDIT）</option><option value="DEBIT">补收（DEBIT）</option></select></label>
         <label>调整金额（USD）<input type="number" min="0.01" step="0.01" value={adjustmentAmount} onChange={e=>setAdjustmentAmount(e.target.value)} required/></label>
         <label>调整原因<input value={adjustmentReason} onChange={e=>setAdjustmentReason(e.target.value)} minLength={3} maxLength={500} required/></label>
-        <button className="button button-primary" type="submit" disabled={!!busy||!selectedInvoiceId||selectedInvoice?.invoice_type.toLowerCase()==="broadband"}>提交审计调整</button>
+        <button className="button button-primary" type="submit" disabled={!!busy||!adjustmentInvoiceId||selectedAdjustmentInvoice?.invoice_type.toLowerCase()==="broadband"}>提交审计调整</button>
         <small>宽带账单暂不支持人工调整；减免金额不能使账单低于已入账金额。</small>
       </form></section>
       <section className="panel"><div className="panel-heading"><h2><RotateCcw size={18}/>支付冲正/退款</h2></div><form className="finance-form" onSubmit={submitReversal}>
