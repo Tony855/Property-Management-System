@@ -1,7 +1,8 @@
 import hashlib
 
 from app.platform_models import PlatformDevice
-from app.tenancy import platform_session
+from app.tenancy import TenantContext, get_tenant_context, platform_session
+from app.main import app
 
 
 def _register_device(client, uid="heartbeat-sensor-001"):
@@ -131,3 +132,18 @@ def test_unprovisioned_device_cannot_send_heartbeat(client):
         json={"firmware_version": "1.0.0"},
     )
     assert response.status_code == 401
+
+
+def test_staff_cannot_register_or_rotate_device_credentials(client):
+    created = _register_device(client, "heartbeat-sensor-staff-001")
+    app.dependency_overrides[get_tenant_context] = lambda: TenantContext(
+        user_id="staff-user", tenant_id="test-tenant", tenant_slug="test",
+        tenant_role="STAFF", is_platform_super_admin=False,
+    )
+    denied_register = client.post("/tenant/devices", json={
+        "device_uid": "heartbeat-sensor-staff-002",
+        "device_type": "SENSOR", "name": "Should be denied",
+    })
+    assert denied_register.status_code == 403
+    denied_rotate = client.post(f"/tenant/devices/{created['id']}/rotate-key")
+    assert denied_rotate.status_code == 403
