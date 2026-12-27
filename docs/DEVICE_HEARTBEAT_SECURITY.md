@@ -57,7 +57,7 @@ JSON：
 - 设备端安全保存密钥，通过 HTTPS 请求 `POST /device-gateway/{device_uid}/heartbeat`，在 `X-Device-Key` 头中发送密钥；请求体包含 `firmware_version`，可选 `uptime_seconds`。
 - 心跳仅允许 ACTIVE 且持有正确设备密钥的设备。成功后更新 `last_seen_at`、固件版本和心跳计数。
 - 在线定义：最近 5 分钟内收到成功心跳；未来时间戳不被视为在线。
-- 租户管理员可调用 `POST /tenant/devices/{device_id}/rotate-key` 轮换密钥。旧密钥立即失效，新明文仅在该响应返回一次。
+- 租户管理员可调用 `POST /tenant/devices/{device_id}/rotate-key` 轮换密钥，或调用 `POST /tenant/devices/{device_id}/revoke-key` 撤销密钥。轮换后旧密钥立即失效；撤销后设备不能继续心跳，重新轮换可签发新密钥。新明文仅在轮换响应返回一次。
 - 停用设备拒绝心跳；解绑为终态并清空密钥摘要。设备密钥不在列表、详情或审计日志中返回。
 - 设备必须校验服务端 TLS 证书；禁止将密钥写入普通日志、崩溃报告或明文配置仓库。丢失密钥时由管理员轮换。
 - 当前网关仅实现身份认证和在线状态，不接收业务计量数据，不创建物业账单，也不实现 OTA/告警。
