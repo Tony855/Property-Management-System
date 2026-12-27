@@ -1,4 +1,5 @@
 """Organization-scoped access credential administration and device attempts."""
+import hashlib
 import hmac
 import os
 from datetime import datetime, timezone
@@ -15,6 +16,10 @@ from app.tenancy import TenantContext, get_tenant_context, get_tenant_db as get_
 router = APIRouter(prefix="/access", tags=["门禁管理(权限/开门记录)"])
 
 
+def _credential_digest(code: str) -> str:
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+
 def _audit(db: Session, context: TenantContext, action: str, credential_id: str, room_id: str):
     db.add(SecurityAuditEvent(
         actor_user_id=context.user_id, action=action,
@@ -23,7 +28,7 @@ def _audit(db: Session, context: TenantContext, action: str, credential_id: str,
     ))
 
 
-@router.post("/credentials", response_model=schemas.AccessCredentialOut, status_code=201)
+@router.post("/credentials", response_model=schemas.AccessCredentialIssuedOut, status_code=201)
 def issue_credential(payload: schemas.AccessCredentialCreate, db: Session = Depends(get_db),
                      context: TenantContext = Depends(get_tenant_context)):
     room, building = require_room_access(db, context, payload.room_id, write=True)
@@ -49,7 +54,7 @@ def issue_credential(payload: schemas.AccessCredentialCreate, db: Session = Depe
             raise HTTPException(status_code=422, detail="人员与房间组织不匹配，且未建立有效企业宿舍关系")
     if payload.valid_from and payload.valid_to and payload.valid_to < payload.valid_from:
         raise HTTPException(status_code=422, detail="凭证有效期结束日期不能早于开始日期")
-    cred = models.AccessCredential(**payload.model_dump())
+    cred = models.AccessCredential(\n        person_id=payload.person_id, room_id=payload.room_id,\n        credential_hash=_credential_digest(payload.credential_code),\n        valid_from=payload.valid_from, valid_to=payload.valid_to,\n    )
     db.add(cred)
     try:
         db.flush()
@@ -59,7 +64,7 @@ def issue_credential(payload: schemas.AccessCredentialCreate, db: Session = Depe
     _audit(db, context, "access.credential.issued", cred.id, room.id)
     db.commit()
     db.refresh(cred)
-    return cred
+    result = schemas.AccessCredentialOut.model_validate(cred).model_dump()\n    result["credential_code"] = payload.credential_code\n    return result
 
 
 @router.get("/credentials", response_model=list[schemas.AccessCredentialOut])
@@ -108,7 +113,7 @@ def attempt_access(payload: schemas.AccessAttempt,
     if not db.get(models.Room, payload.room_id):
         raise HTTPException(status_code=404, detail="房间不存在")
     cred = db.query(models.AccessCredential).filter_by(
-        credential_code=payload.credential_code, room_id=payload.room_id
+        credential_hash=_credential_digest(payload.credential_code), room_id=payload.room_id
     ).first()
     if not cred:
         log = models.AccessLog(credential_id=None, room_id=payload.room_id,
