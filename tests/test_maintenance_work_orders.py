@@ -53,6 +53,10 @@ def test_create_list_and_immutable_work_order_events(client):
 
 def test_assigned_staff_can_progress_and_comment_but_cannot_reject(client):
     organization_id, _, created = create_work_order_fixture(client)
+    accepted = client.post(f"/maintenance/work-orders/{created['id']}/status", json={
+        "status": "ACCEPTED", "note": "Manager accepted the repair request",
+    })
+    assert accepted.status_code == 200, accepted.text
     add_staff_membership(client, organization_id)
     assigned = client.post(f"/maintenance/work-orders/{created['id']}/assign", json={
         "assigned_user_id": "test-user", "note": "Assigned to on-duty technician",
