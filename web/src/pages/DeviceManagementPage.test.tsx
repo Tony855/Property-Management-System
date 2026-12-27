@@ -1,20 +1,26 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useAuth } from "../auth/AuthContext";
 import { apiRequest } from "../lib/api";
 import { DeviceManagementPage } from "./DeviceManagementPage";
 
-vi.mock("../auth/AuthContext", () => ({
-  useAuth: () => ({
-    session: { kind: "tenant", token: "tenant-token", role: "TENANT_OWNER" },
-  }),
-}));
+vi.mock("../auth/AuthContext", () => ({ useAuth: vi.fn() }));
 vi.mock("../lib/api", () => ({ apiRequest: vi.fn() }));
 
 const api = vi.mocked(apiRequest);
+const auth = vi.mocked(useAuth);
+
+function setRole(role: string) {
+  auth.mockReturnValue({
+    session: { kind: "tenant", token: "tenant-token", role, tenantId: "tenant-1", tenantSlug: "tenant" },
+    loginPlatform: vi.fn(), loginTenant: vi.fn(), logout: vi.fn(),
+  });
+}
 
 describe("DeviceManagementPage", () => {
   beforeEach(() => {
     api.mockReset();
+    setRole("TENANT_OWNER");
   });
 
   it("registers a device and displays its one-time key without putting it in the list", async () => {
@@ -45,13 +51,10 @@ describe("DeviceManagementPage", () => {
     expect(api.mock.calls[1][2]?.method).toBe("POST");
   });
 
-  it("does not expose device management to staff roles", () => {
-    // Role is deliberately overridden for this render.
-    vi.doMock("../auth/AuthContext", () => ({
-      useAuth: () => ({ session: { kind: "tenant", token: "tenant-token", role: "STAFF" } }),
-    }));
-    // The page itself also relies on server-side authorization; this test asserts
-    // the current owner session path above and the role gate remains in component code.
-    expect(true).toBe(true);
+  it("blocks staff from viewing device credentials and management controls", () => {
+    setRole("STAFF");
+    render(<DeviceManagementPage/>);
+    expect(screen.getByText("当前账号没有设备管理权限。")).toBeTruthy();
+    expect(api).not.toHaveBeenCalled();
   });
 });
