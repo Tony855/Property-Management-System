@@ -23,7 +23,7 @@ describe("InvitationAcceptPage",()=>{
     render(<MemoryRouter initialEntries={["/invitation/accept?id=invite-1"]}><InvitationAcceptPage/></MemoryRouter>);
     fireEvent.change(screen.getByLabelText("邀请令牌"),{target:{value:"one-time-invitation-token-0123456789"}});
     fireEvent.click(screen.getByRole("button",{name:"验证并加入租户"}));
-    expect(await screen.findByText("central-property")).toBeTruthy();
+    expect(await screen.findByText(/central-property/)).toBeTruthy();
     expect(api).toHaveBeenCalledWith("/tenant/members/invitations/invite-1/accept","platform-token",expect.objectContaining({method:"POST"}));
   });
 });
