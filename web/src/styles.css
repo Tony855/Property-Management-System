@@ -218,3 +218,24 @@
 .work-order-events p{grid-column:1/-1;margin:0;color:#486581;line-height:1.6}
 @media(max-width:900px){.work-order-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.work-order-form{grid-template-columns:1fr}.work-order-title,.work-order-description{grid-column:auto}.work-order-filters,.work-order-comment-form{flex-direction:column;align-items:stretch}.work-order-item{align-items:flex-start;flex-direction:column}.work-order-item-meta{text-align:left}.work-order-events>div{grid-template-columns:1fr}.work-order-events time{text-align:left}}
+
+
+/* Visitor management */
+.visitor-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.visitor-form label,.visitor-filters label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-muted)}
+.visitor-form input,.visitor-form select,.visitor-filters select{min-width:0;width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text)}
+.visitor-form button{align-self:end;justify-self:start}
+.visitor-filters{display:flex;gap:12px;margin-bottom:14px}
+.visitor-filters label{min-width:180px}
+.visitor-table{width:100%;border-collapse:collapse}
+.visitor-table th,.visitor-table td{padding:11px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top;font-size:13px}
+.visitor-table th{color:var(--text-muted);font-weight:600;white-space:nowrap}
+.visitor-table td small{display:block;margin-top:4px;color:var(--text-muted);font-size:12px}
+.visitor-table tbody tr{cursor:pointer}
+.visitor-table tbody tr:hover,.visitor-table tbody tr.selected-row{background:var(--surface-muted)}
+.visitor-actions{display:flex;flex-wrap:wrap;gap:5px;min-width:130px}
+.visitor-timeline{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.visitor-timeline li{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--border)}
+.visitor-timeline li div{display:grid;gap:4px}
+.visitor-timeline li span,.visitor-timeline time{color:var(--text-muted);font-size:12px}
+@media(max-width:760px){.visitor-form{grid-template-columns:1fr}.visitor-filters{flex-direction:column}.visitor-filters label{min-width:0}.visitor-timeline li{flex-direction:column;gap:4px}}
