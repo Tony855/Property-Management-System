@@ -538,6 +538,7 @@ class BankStatementLine(Base):
         CheckConstraint("amount_usd > 0", name="ck_bank_statement_line_positive_amount"),
         CheckConstraint("direction IN ('CREDIT', 'DEBIT')", name="ck_bank_statement_line_direction"),
         CheckConstraint("reconciliation_status IN ('UNMATCHED', 'SUGGESTED', 'MATCHED', 'IGNORED')", name="ck_bank_statement_line_status"),
+        CheckConstraint("(reconciliation_status = 'MATCHED' AND matched_payment_id IS NOT NULL AND matched_by IS NOT NULL AND matched_at IS NOT NULL) OR (reconciliation_status <> 'MATCHED' AND matched_payment_id IS NULL AND matched_by IS NULL AND matched_at IS NULL)", name="ck_bank_statement_line_match_fields"),
         Index("ix_bank_statement_lines_import_status_date", "import_id", "reconciliation_status", "transaction_date"),
         Index(
             "uq_bank_statement_matched_payment",
