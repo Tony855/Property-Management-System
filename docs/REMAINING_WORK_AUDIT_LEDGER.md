@@ -232,3 +232,35 @@
 - 已合并产品批次：PR #1、#3–#20；PR #21 是台账文档，PR #22 是 Web 前端基础开发。
 - 下一步：完成 PR #22 验证并合并；然后启动批次 C 公司宿舍/员工住宿领域模型与生命周期，严格实施床位并发唯一占用、入住/调宿/退宿审计和员工离职联动。
 - 生产部署、scheduler 主机启用、TLS、异机备份恢复仍未获得真实环境验收证据，不得标记为完成。
+
+
+## 11. 后续批量执行更新（2026-12-27）
+
+### 11.1 批次 B / PR #22 已合并
+
+- PR #22：`feat(web): add EPMS platform console and tenant workspace shell`。
+- 合并 commit：`78687bc89b1b033ca4af512c24161fb8dcf77560`。
+- Web CI run `52072766852` success：TypeScript typecheck、Vitest unit tests、Vite production build 全部通过。
+- PostgreSQL 18 backend PR CI run `52072766834` success；push run `52072761974` success；PostgreSQL 18 版本验证、tenant/platform migrations、pytest 全量通过。
+- 已交付平台/租户独立登录、内存态 token 和到期清理、受保护路由、平台总览、租户目录/筛选、租户详情、暂停/恢复原因确认、平台审计记录、租户工作区基础壳。
+- 当前前端仍未覆盖物业、财务、员工、宿舍、门禁等完整业务流程；没有 refresh/revoke 服务端 API，退出仅清理前端内存态会话。
+
+### 11.2 批次 C / 公司宿舍与员工住宿领域开发中
+
+- 分支：`feature/dormitory-employee-lifecycle`。
+- 分支基线 main：`78687bc89b1b033ca4af512c24161fb8dcf77560`。
+- 当前实现新增：Department、EmployeeProfile、DormitoryOrganizationLink、DormitoryBed、DormitoryStayRequest、DormitoryBedAssignment、DormitoryStayEvent。
+- 新 migration：`0008_dormitory_lifecycle`，down_revision 为 `0007_finance_adjustments`。
+- 新增 `/dormitory` API：部门/员工档案、企业-宿舍链接、床位管理、入住申请/审批/拒绝、入住分配列表、调宿、退宿、员工离职联动、住宿事件历史。
+- PostgreSQL 部分唯一索引保证一个床位最多一个 ACTIVE 分配、一个员工最多一个 ACTIVE 分配、一个员工最多一个待审批申请；床位和员工行锁用于串行化审批/调宿。
+- DormitoryStayEvent 由数据库触发器保护为不可变历史；离职流程在事务内结束住宿、停用 Person、撤销 ACTIVE 门禁凭证并写安全审计。
+- 已扩展门禁凭证签发规则：仅允许在有效企业-宿舍链接下，为在职员工签发跨组织宿舍房间凭证；其他跨组织凭证仍拒绝。
+- 新增文档 `docs/DORMITORY_EMPLOYEE_LIFECYCLE.md` 和集成测试 `tests/test_dormitory_lifecycle.py`。
+- 当前仍需 PostgreSQL 18 CI 验证 migration、事务、唯一索引、触发器、API 和测试夹具；未通过前不得合并或标记完成。
+
+### 11.3 当前 main / 下一步
+
+- 最新 main：`78687bc89b1b033ca4af512c24161fb8dcf77560`。
+- 已合并：PR #20 控制平面 API；PR #21 台账文档；PR #22 Web 基础。
+- 下一步：完成批次 C 全量 CI，修复所有失败；复核跨组织权限和并发约束；PR #23 验证通过后合并。
+- 批次 D 财务/设备/运营集成和批次 E 生产验收仍待完成；生产 scheduler、TLS、备份恢复和真实部署证据仍未取得。
