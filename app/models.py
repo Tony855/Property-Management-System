@@ -475,6 +475,7 @@ class DormitoryBedAssignment(Base):
     employee_profile_id = Column(String(32), ForeignKey("employee_profiles.id", ondelete="RESTRICT"), nullable=False)
     stay_request_id = Column(String(32), ForeignKey("dormitory_stay_requests.id", ondelete="RESTRICT"), nullable=True)
     start_date = Column(Date, nullable=False)
+    expected_end_date = Column(Date, nullable=True)
     end_date = Column(Date, nullable=True)
     status = Column(String(16), nullable=False, default="ACTIVE")
     assigned_by = Column(String(36), nullable=False)
