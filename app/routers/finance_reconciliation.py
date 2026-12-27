@@ -152,20 +152,20 @@ def import_bank_statement(payload: StatementImportCreate,
         total_credits_usd=credits, total_debits_usd=debits,
         status="IMPORTED", imported_by=context.user_id,
     )
-    db.add(statement)
-    db.flush()
-    for row in payload.lines:
-        db.add(models.BankStatementLine(
-            id=uuid.uuid4().hex, import_id=statement.id,
-            line_number=row.line_number, transaction_date=row.transaction_date,
-            amount_usd=row.amount_usd, direction=row.direction,
-            counterparty=row.counterparty, reference=row.reference,
-            description=row.description, raw_payload=row.raw_payload,
-            reconciliation_status="UNMATCHED",
-        ))
-    _audit(db, context, "BANK_STATEMENT_IMPORTED", "bank_statement_import", statement.id,
-           f"organization_id={payload.organization_id};rows={len(payload.lines)};sha256={digest}")
     try:
+        db.add(statement)
+        db.flush()
+        for row in payload.lines:
+            db.add(models.BankStatementLine(
+                id=uuid.uuid4().hex, import_id=statement.id,
+                line_number=row.line_number, transaction_date=row.transaction_date,
+                amount_usd=row.amount_usd, direction=row.direction,
+                counterparty=row.counterparty, reference=row.reference,
+                description=row.description, raw_payload=row.raw_payload,
+                reconciliation_status="UNMATCHED",
+            ))
+        _audit(db, context, "BANK_STATEMENT_IMPORTED", "bank_statement_import", statement.id,
+               f"organization_id={payload.organization_id};rows={len(payload.lines)};sha256={digest}")
         db.commit()
     except IntegrityError as exc:
         db.rollback()
