@@ -12,6 +12,7 @@ import { FinanceReconciliationPage } from "./pages/FinanceReconciliationPage";
 import { DeviceManagementPage } from "./pages/DeviceManagementPage";
 import { PropertyAssetsPage } from "./pages/PropertyAssetsPage";
 import { PeopleContractsPage } from "./pages/PeopleContractsPage";
+import { UtilitiesBroadbandPage } from "./pages/UtilitiesBroadbandPage";
 
 export default function App() {
   return <AuthProvider><BrowserRouter><Routes>
@@ -28,6 +29,7 @@ export default function App() {
       <Route path="devices" element={<DeviceManagementPage/>}/>
       <Route path="property-assets" element={<PropertyAssetsPage/>}/>
       <Route path="people-contracts" element={<PeopleContractsPage/>}/>
+      <Route path="utilities-broadband" element={<UtilitiesBroadbandPage/>}/>
     </Route>
     <Route path="*" element={<Navigate to="/login" replace/>}/>
   </Routes></BrowserRouter></AuthProvider>;

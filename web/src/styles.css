@@ -112,3 +112,19 @@
 .people-table td small{display:block;color:#829ab1;font-size:10px;margin-top:4px}
 @media(max-width:900px){.people-forms-grid{grid-template-columns:1fr}}
 @media(max-width:640px){.people-inline-fields{grid-template-columns:1fr}}
+
+
+/* Utilities and prepaid broadband */
+.utility-org-filter{display:grid;gap:7px;max-width:420px;font-size:11px;font-weight:600;color:#486581}
+.utility-org-filter select,.utility-form input,.utility-form select,.utility-table select{min-width:0;border:1px solid #d9e2ec;border-radius:8px;background:#fff;padding:10px 11px;font-size:11px;color:#334e68}
+.utility-forms-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.utility-forms-grid .panel{min-width:0}
+.utility-form{display:grid;gap:10px}
+.utility-form label{display:grid;gap:6px;font-size:11px;font-weight:600;color:#486581}
+.utility-form small{font-size:10px;line-height:1.6;color:#829ab1}
+.utility-inline-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.utility-table{min-width:820px}
+.utility-actions{display:flex;gap:6px;flex-wrap:wrap;min-width:170px}
+.utility-table td small{display:block;color:#829ab1;font-size:10px;margin-top:4px}
+@media(max-width:900px){.utility-forms-grid{grid-template-columns:1fr}}
+@media(max-width:640px){.utility-inline-fields{grid-template-columns:1fr}}
