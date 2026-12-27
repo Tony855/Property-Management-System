@@ -17,6 +17,13 @@ from app.tenancy import TenantContext, get_tenant_context, get_tenant_db
 router = APIRouter(prefix="/finance", tags=["银行流水与支付对账"])
 
 
+def _reason(value: str) -> str:
+    normalized = value.strip()
+    if len(normalized) < 3:
+        raise HTTPException(status_code=422, detail="操作原因至少需要 3 个有效字符")
+    return normalized
+
+
 def _invoice_organization_id(db: Session, invoice: models.Invoice) -> str | None:
     if invoice.organization_id:
         return invoice.organization_id
@@ -125,6 +132,9 @@ def import_bank_statement(payload: StatementImportCreate,
     line_numbers = [row.line_number for row in payload.lines]
     if len(line_numbers) != len(set(line_numbers)):
         raise HTTPException(status_code=422, detail="同一流水文件的行号不能重复")
+    source_file_name = payload.source_file_name.strip()
+    if not source_file_name:
+        raise HTTPException(status_code=422, detail="流水文件名不能为空")
     digest = payload.file_sha256.lower()
     duplicate = db.query(models.BankStatementImport.id).filter(
         models.BankStatementImport.organization_id == payload.organization_id,
@@ -137,7 +147,7 @@ def import_bank_statement(payload: StatementImportCreate,
     debits = sum((row.amount_usd for row in payload.lines if row.direction == "DEBIT"), Decimal("0"))
     statement = models.BankStatementImport(
         id=uuid.uuid4().hex, organization_id=payload.organization_id,
-        source_file_name=payload.source_file_name.strip(), file_sha256=digest,
+        source_file_name=source_file_name, file_sha256=digest,
         currency="USD", row_count=len(payload.lines),
         total_credits_usd=credits, total_debits_usd=debits,
         status="IMPORTED", imported_by=context.user_id,
@@ -279,7 +289,7 @@ def suggest_bank_statement_matches(import_id: str,
             line.reconciliation_status = "SUGGESTED"
         elif line.reconciliation_status == "SUGGESTED":
             line.reconciliation_status = "UNMATCHED"
-    statement.status = "RECONCILING"
+    _update_import_status(db, statement)
     _audit(db, context, "BANK_STATEMENT_MATCHES_SUGGESTED", "bank_statement_import",
            statement.id, f"new_suggestions={len(created)}")
     try:
@@ -353,7 +363,7 @@ def confirm_bank_statement_match(line_id: str, payload: MatchConfirm,
     line.matched_at = datetime.now(timezone.utc)
     db.add(models.BankStatementMatchDecision(
         id=uuid.uuid4().hex, line_id=line.id, payment_id=payment.id,
-        action="CONFIRMED", reason=payload.reason.strip(), actor_id=context.user_id,
+        action="CONFIRMED", reason=_reason(payload.reason), actor_id=context.user_id,
     ))
     _update_import_status(db, statement)
     _audit(db, context, "BANK_STATEMENT_MATCH_CONFIRMED", "bank_statement_line", line.id,
@@ -382,6 +392,13 @@ def reject_bank_statement_suggestion(line_id: str, payload: MatchReject,
     ).first()
     if not suggestion:
         raise HTTPException(status_code=404, detail="该支付记录不是此流水的匹配建议")
+    prior_rejection = db.query(models.BankStatementMatchDecision.id).filter(
+        models.BankStatementMatchDecision.line_id == line.id,
+        models.BankStatementMatchDecision.payment_id == payload.payment_id,
+        models.BankStatementMatchDecision.action == "REJECTED",
+    ).first()
+    if prior_rejection:
+        raise HTTPException(status_code=409, detail="该匹配建议已经被拒绝")
     db.add(models.BankStatementMatchDecision(
         id=uuid.uuid4().hex, line_id=line.id, payment_id=payload.payment_id,
         action="REJECTED", reason=payload.reason.strip(), actor_id=context.user_id,
@@ -395,9 +412,9 @@ def reject_bank_statement_suggestion(line_id: str, payload: MatchReject,
         ~models.BankStatementMatchSuggestion.payment_id.in_(rejected_payment_ids),
     ).first()
     line.reconciliation_status = "SUGGESTED" if remaining else "UNMATCHED"
-    statement.status = "RECONCILING"
+    _update_import_status(db, statement)
     _audit(db, context, "BANK_STATEMENT_MATCH_REJECTED", "bank_statement_line", line.id,
-           f"payment_id={payload.payment_id};reason={payload.reason.strip()}")
+           f"payment_id={payload.payment_id};reason={_reason(payload.reason)}")
     db.commit()
     return {"line_id": line.id, "reconciliation_status": line.reconciliation_status}
 
@@ -419,6 +436,6 @@ def ignore_bank_statement_line(line_id: str, payload: LineIgnore,
     ))
     _update_import_status(db, statement)
     _audit(db, context, "BANK_STATEMENT_LINE_IGNORED", "bank_statement_line", line.id,
-           payload.reason.strip())
+           _reason(payload.reason))
     db.commit()
     return {"line_id": line.id, "reconciliation_status": line.reconciliation_status}
