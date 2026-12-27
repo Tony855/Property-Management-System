@@ -127,3 +127,31 @@ def test_work_order_rejects_room_from_different_organization(client):
         "title": "Cross organization attempt", "description": "Must be rejected.",
     })
     assert result.status_code == 422
+
+
+def test_assignment_requires_target_organization_access(client):
+    organization_id, _, created = create_work_order_fixture(client)
+    platform_db = platform_session()
+    try:
+        platform_db.add(PlatformMembership(
+            id=uuid.uuid4().hex, user_id="test-user", tenant_id="test-tenant",
+            role="STAFF", is_active=True,
+        ))
+        platform_db.commit()
+    finally:
+        platform_db.close()
+
+    denied = client.post(f"/maintenance/work-orders/{created['id']}/assign", json={
+        "assigned_user_id": "test-user", "note": "No organization access yet",
+    })
+    assert denied.status_code == 422
+    assert "组织的读取权限" in denied.json()["detail"]
+
+    grant = client.post(f"/organizations/{organization_id}/access-grants", json={
+        "user_id": "test-user", "can_read": True, "can_write": False,
+    })
+    assert grant.status_code == 200, grant.text
+    allowed = client.post(f"/maintenance/work-orders/{created['id']}/assign", json={
+        "assigned_user_id": "test-user", "note": "Organization access granted",
+    })
+    assert allowed.status_code == 200, allowed.text
