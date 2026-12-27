@@ -639,5 +639,17 @@
 - 权限：租户数据库隔离；每个读写操作按组织授权；TENANT_OWNER/TENANT_ADMIN/PROPERTY_MANAGER 审批；具备组织写权限的 STAFF 可登记预约和办理入场/离场；VIEWER 只读。
 - 新 tenant migration：`0012_visitor_management`，创建访客预约与事件表、状态/时间约束、查询索引和不可变事件触发器。
 - 新增后端路由 `/visitors`、Pydantic schemas、PostgreSQL 测试；新增租户 Web 访客管理页、导航和首页入口。
-- 当前分支：`feature/visitor-management`。CI 和最终合并状态待 PR 创建后记录。
+- PR #38 已合并：`feat(visitor): add tenant visitor reservation and entry lifecycle`。合并 commit / main HEAD：`cd48d9fcc6a3af198af5be41039e7a1974198b5c`。
+- 最新 HEAD 的 PostgreSQL 18 tenant/platform migration + pytest：170 passed，2294 warnings；Web TypeScript、Vitest、production build 全部成功。PR/Push backend runs `52098551708`、`52098526662` 和 Web run `52098551554` 均 success。
 - 本批不包含访客自助小程序、二维码/动态通行令牌、门禁硬件协议、自动过期 Scheduler、停车位/车辆/停车收费；预约有效期由 check-in 接口强制校验。停车管理单独列为后续批次。
+
+
+## 41. 停车场、车辆与停车收费（PR #39 开发中）
+
+- 基线 main：`cd48d9fcc6a3af198af5be41039e7a1974198b5c`。
+- 当前仓库尚无车辆档案、停车位、停车授权、车辆进出场或停车收费实现。
+- 本批范围：组织级停车位/费率；组织级车辆档案并可选关联人员；车辆停车许可与有效期；入场时校验有效许可、车辆状态和停车位可用性；离场时计算按小时费用；费用大于零时生成现有财务模块的 OTHER invoice；记录不可变进出场事件。
+- 权限：租户隔离、组织读写授权；租户管理员/物业经理管理停车位、车辆和许可；具备组织写权限的 STAFF/管理员办理车辆入场和离场。
+- 新增 tenant migration `0013_parking_management`、后端 API、PostgreSQL 测试、租户 Web 停车管理页面。
+- 当前分支：`feature/parking-management`。CI 和最终合并状态待 PR 创建后记录。
+- 本批不实现车牌识别摄像头/道闸硬件协议、自动扣款、停车月卡支付网关或第三方支付；停车费用以账单形式进入既有财务收款流程。
