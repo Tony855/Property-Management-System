@@ -15,10 +15,13 @@ import { PeopleContractsPage } from "./pages/PeopleContractsPage";
 import { UtilitiesBroadbandPage } from "./pages/UtilitiesBroadbandPage";
 import { FinanceOperationsPage } from "./pages/FinanceOperationsPage";
 import { AccessControlPage } from "./pages/AccessControlPage";
+import { TenantMembersPage } from "./pages/TenantMembersPage";
+import { InvitationAcceptPage } from "./pages/InvitationAcceptPage";
 
 export default function App() {
   return <AuthProvider><BrowserRouter><Routes>
     <Route path="/login" element={<LoginPage/>}/>
+    <Route path="/invitation/accept" element={<ProtectedRoute kind="platform"><InvitationAcceptPage/></ProtectedRoute>}/>
     <Route path="/platform" element={<ProtectedRoute kind="platform"><AppShell kind="platform"/></ProtectedRoute>}>
       <Route index element={<PlatformOverviewPage/>}/>
       <Route path="tenants" element={<TenantDirectoryPage/>}/>
@@ -34,6 +37,7 @@ export default function App() {
       <Route path="utilities-broadband" element={<UtilitiesBroadbandPage/>}/>
       <Route path="finance-operations" element={<FinanceOperationsPage/>}/>
       <Route path="access-control" element={<AccessControlPage/>}/>
+      <Route path="members" element={<TenantMembersPage/>}/>
     </Route>
     <Route path="*" element={<Navigate to="/login" replace/>}/>
   </Routes></BrowserRouter></AuthProvider>;
