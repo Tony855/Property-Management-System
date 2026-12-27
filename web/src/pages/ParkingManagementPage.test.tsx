@@ -32,7 +32,7 @@ describe("ParkingManagementPage",()=>{
   it("shows parking spaces, vehicles, permits and active sessions to managers",async()=>{
     mockInitial();
     render(<ParkingManagementPage/>);
-    expect(await screen.findByText("KH-1234")).toBeTruthy();
+    expect((await screen.findAllByText("KH-1234")).length).toBeGreaterThan(0);
     expect((await screen.findAllByText("P-001")).length).toBeGreaterThan(0);
     expect(await screen.findByText("车辆已登记入场")).toBeTruthy();
     expect(screen.getByText("停车位登记")).toBeTruthy();
