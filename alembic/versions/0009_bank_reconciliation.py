@@ -10,6 +10,7 @@ depends_on = None
 
 
 def upgrade():
+    op.create_index("ix_payments_amount_paid_at", "payments", ["amount_usd", "paid_at"])
     op.create_table(
         "bank_statement_imports",
         sa.Column("id", sa.String(32), primary_key=True),
@@ -135,6 +136,7 @@ def upgrade():
 
 
 def downgrade():
+    op.drop_index("ix_payments_amount_paid_at", table_name="payments")
     for table in ("bank_statement_match_suggestions", "bank_statement_match_decisions"):
         op.execute(f"DROP TRIGGER IF EXISTS trg_{table}_immutable ON {table}")
     op.execute("DROP TRIGGER IF EXISTS trg_bank_statement_lines_source_immutable ON bank_statement_lines")
