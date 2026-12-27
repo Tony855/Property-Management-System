@@ -383,3 +383,15 @@
 - 目标：设备注册/密钥一次性签发、仅保存 SHA-256 hash、管理员轮换/撤销、设备独立鉴权心跳、last_seen/firmware version 更新、停用/解绑设备拒绝心跳、设备密钥不进入普通 API 响应或日志。
 - 平台控制库有独立 Alembic 链（`platform_alembic`），本批次必须在平台 migration 中演进 PlatformDevice，不得错误地把平台字段加到租户 Alembic。
 - 设备心跳不创建业务收款/不修改物业数据；遥测明细、告警和设备批量 OTA 暂列后续。
+
+
+## 19. 批次 E 设备独立密钥与心跳（PR #27 待合并）
+
+- 基线 main：`fdcc18f8f8ac84af1e91b04e263b93fb83961239`。
+- 分支：`feature/device-heartbeat-security`。
+- 平台控制库 migration `0007_device_credentials`：为 platform_devices 添加 key hash/version/rotation timestamp、firmware version、heartbeat count；唯一 partial index 和字段约束。无租户业务库 schema 改动。
+- 注册时生成随机 256-bit key，数据库仅保存 SHA-256 hash；明文仅返回一次。管理员轮换时旧 key 即刻失效。
+- 新增 `POST /device-gateway/{device_uid}/heartbeat`，通过 X-Device-Key + constant-time compare 验证；仅 ACTIVE 设备接受；更新 last_seen_at/firmware_version/heartbeat_count。
+- 设备解绑清空密钥摘要；在线状态定义为最近 5 分钟成功心跳，未来时间戳不被视为在线。
+- 新增网关测试：首次签发、列表不泄露密钥、有效/无效密钥、停用/解绑拒绝、轮换后旧密钥失效、未配置密钥拒绝、STAFF 不可管理设备密钥。
+- PostgreSQL 18 全量 CI 当前成功（run `52079056505`，HEAD `d84b5e83f13c8de65b46927d9fd6d3eed6d48b01`）。尚需最新 HEAD 再跑 PR CI，review 检查后才可合并。
