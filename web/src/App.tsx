@@ -10,6 +10,7 @@ import { TenantWorkspacePage } from "./pages/TenantWorkspacePage";
 import { DormitoryManagementPage } from "./pages/DormitoryManagementPage";
 import { FinanceReconciliationPage } from "./pages/FinanceReconciliationPage";
 import { DeviceManagementPage } from "./pages/DeviceManagementPage";
+import { PropertyAssetsPage } from "./pages/PropertyAssetsPage";
 
 export default function App() {
   return <AuthProvider><BrowserRouter><Routes>
@@ -24,6 +25,7 @@ export default function App() {
       <Route path="dormitory" element={<DormitoryManagementPage/>}/>
       <Route path="finance-reconciliation" element={<FinanceReconciliationPage/>}/>
       <Route path="devices" element={<DeviceManagementPage/>}/>
+      <Route path="property-assets" element={<PropertyAssetsPage/>}/>
     </Route>
     <Route path="*" element={<Navigate to="/login" replace/>}/>
   </Routes></BrowserRouter></AuthProvider>;
