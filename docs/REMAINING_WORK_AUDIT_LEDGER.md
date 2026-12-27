@@ -569,3 +569,24 @@
 - 接受成功响应补充 tenant_slug，便于受邀用户退出平台身份后登录目标租户。
 - 不提供 username-only 绑定已有账号；不允许邀请平台超级管理员；保留邀请到期、一次性接受、租户订阅和用户配额事务约束。
 - 本批需要 TypeScript/Vitest/build 和 PostgreSQL 18 全量 CI 验证；后端新增 tenant_slug 响应字段。
+
+
+## 35. PR #34 租户成员与邀请 Web 完成
+
+- PR #34 已合并：`feat(web): add tenant member management and verified invitation acceptance`。
+- HEAD：`55c42cdbd6846e48adb6eb0c867ceea9ea737dea`；merge commit / main：`198633cd71eb3836e20205a01aa5867449e4951e`。
+- Web Push/PR CI run `52092353008`、`52092355947` success；Backend Push/PR CI run `52092353011`、`52092355946` success。
+- Web TypeScript/Vitest/production build 全通过；PostgreSQL 18 全量测试 Push/PR 均为 159 passed，2275 warnings。
+- 支持成员列表、新账号创建、已有平台账号安全邀请、撤销待处理邀请、一次性令牌展示、平台身份接受邀请。
+- 接受邀请响应增加 tenant_slug；原有账号精确匹配、一次性 token digest、到期、租户订阅、配额和审计逻辑保持不变。
+
+## 36. 批次 H 维修工单领域（PR #35 开发中）
+
+- 分支：`feature/maintenance-work-orders`，基线 main `198633cd71eb3836e20205a01aa5867449e4951e`。
+- 新增 tenant DB MaintenanceWorkOrder / MaintenanceWorkOrderEvent 模型与 migration `0010_maintenance_work_orders`。
+- 工单状态机：SUBMITTED → ACCEPTED → IN_PROGRESS ↔ WAITING_PARTS → COMPLETED；REJECTED/CANCELLED 为终态。
+- 组织范围访问、房间与人员归属校验、租户有效成员分派、VIEWER 不可执行、分派员工进度权限复核。
+- 创建/分派/状态变更/备注写入事件表；PostgreSQL trigger 禁止工单事件 UPDATE/DELETE。
+- Web 页面支持提交报修、组织/状态筛选、分派、状态推进、备注和审计时间线。
+- 不自动修改房间占用状态，不自动生成维修费用账单；费用审批/结算作为后续批次。
+- 需要 PostgreSQL 18 migration、全量 pytest、Web TypeScript/Vitest/build 验证后合并。
