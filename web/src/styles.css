@@ -128,3 +128,21 @@
 .utility-table td small{display:block;color:#829ab1;font-size:10px;margin-top:4px}
 @media(max-width:900px){.utility-forms-grid{grid-template-columns:1fr}}
 @media(max-width:640px){.utility-inline-fields{grid-template-columns:1fr}}
+
+
+/* Finance operations and immutable audit history */
+.finance-forms-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.finance-forms-grid .panel{min-width:0}
+.finance-form{display:grid;gap:10px}
+.finance-form label,.finance-filters label{display:grid;gap:6px;font-size:11px;font-weight:600;color:#486581}
+.finance-form input,.finance-form select,.finance-filters select{min-width:0;border:1px solid #d9e2ec;border-radius:8px;background:#fff;padding:10px 11px;font-size:11px;color:#334e68}
+.finance-form small{font-size:10px;line-height:1.6;color:#829ab1}
+.finance-filters{display:flex;gap:12px;margin-bottom:14px}
+.finance-filters label{min-width:150px}
+.finance-table{min-width:950px}
+.finance-table td small{display:block;color:#829ab1;font-size:10px;margin-top:4px;max-width:260px;overflow-wrap:anywhere}
+.finance-history{display:grid;gap:8px;margin-top:14px;padding:12px;border-radius:8px;background:#f7f9fc;font-size:11px;color:#486581}
+.finance-history strong{color:#243b53}
+.finance-history div{padding-top:7px;border-top:1px solid #e4eaf1;line-height:1.6}
+@media(max-width:900px){.finance-forms-grid{grid-template-columns:1fr}}
+@media(max-width:640px){.finance-filters{flex-direction:column}}
