@@ -28,8 +28,25 @@ def issue_credential(payload: schemas.AccessCredentialCreate, db: Session = Depe
                      context: TenantContext = Depends(get_tenant_context)):
     room, building = require_room_access(db, context, payload.room_id, write=True)
     person = require_person_access(db, context, payload.person_id, write=True)
+    if not person.is_active:
+        raise HTTPException(status_code=409, detail="已停用人员不能签发门禁凭证")
     if person.organization_id and person.organization_id != building.organization_id:
-        raise HTTPException(status_code=422, detail="人员与房间必须属于同一组织")
+        # Employees belong to their employer organization while their assigned
+        # dormitory room belongs to a separate dormitory organization. Permit
+        # this only for an active employee and an explicitly linked company/
+        # dormitory pair; all other cross-organization credentials remain denied.
+        employee = db.query(models.EmployeeProfile).filter(
+            models.EmployeeProfile.person_id == person.id,
+            models.EmployeeProfile.organization_id == person.organization_id,
+            models.EmployeeProfile.employment_status == "ACTIVE",
+        ).one_or_none()
+        linked = db.query(models.DormitoryOrganizationLink.id).filter(
+            models.DormitoryOrganizationLink.company_organization_id == person.organization_id,
+            models.DormitoryOrganizationLink.dormitory_organization_id == building.organization_id,
+            models.DormitoryOrganizationLink.is_active.is_(True),
+        ).first()
+        if employee is None or linked is None:
+            raise HTTPException(status_code=422, detail="人员与房间组织不匹配，且未建立有效企业宿舍关系")
     if payload.valid_from and payload.valid_to and payload.valid_to < payload.valid_from:
         raise HTTPException(status_code=422, detail="凭证有效期结束日期不能早于开始日期")
     cred = models.AccessCredential(**payload.model_dump())
