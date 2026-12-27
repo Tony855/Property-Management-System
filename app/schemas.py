@@ -88,7 +88,7 @@ class ContractOut(ContractCreate):
 class AccessCredentialCreate(BaseModel):
     person_id: str
     room_id: str
-    credential_code: str = Field(min_length=16, max_length=100)
+    credential_code: str = Field(min_length=1, max_length=100)
     valid_from: Optional[date] = None
     valid_to: Optional[date] = None
 
