@@ -5,10 +5,10 @@
 """
 import enum
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import (
-    Column, String, Integer, Float, Numeric, Boolean, DateTime, Date,
+    Column, String, Integer, Float, Numeric, Boolean, DateTime, Date, Text,
     ForeignKey, Enum, UniqueConstraint, CheckConstraint, Index, text
 )
 from sqlalchemy.orm import relationship
@@ -92,6 +92,23 @@ class PaymentMethod(str, enum.Enum):
 class FinanceAdjustmentType(str, enum.Enum):
     CREDIT = "CREDIT"
     DEBIT = "DEBIT"
+
+
+class WorkOrderPriority(str, enum.Enum):
+    LOW = "LOW"
+    NORMAL = "NORMAL"
+    HIGH = "HIGH"
+    URGENT = "URGENT"
+
+
+class WorkOrderStatus(str, enum.Enum):
+    SUBMITTED = "SUBMITTED"
+    ACCEPTED = "ACCEPTED"
+    IN_PROGRESS = "IN_PROGRESS"
+    WAITING_PARTS = "WAITING_PARTS"
+    COMPLETED = "COMPLETED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
 
 
 # --------------------------------------------------------------------------
@@ -606,3 +623,54 @@ class BankStatementMatchDecision(Base):
     reason = Column(String(500), nullable=False)
     actor_id = Column(String(36), nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+
+
+# --------------------------------------------------------------------------
+# 维修工单与不可变事件
+# --------------------------------------------------------------------------
+
+class MaintenanceWorkOrder(Base):
+    __tablename__ = "maintenance_work_orders"
+    __table_args__ = (
+        CheckConstraint("priority IN ('LOW', 'NORMAL', 'HIGH', 'URGENT')", name="ck_work_order_priority"),
+        CheckConstraint("status IN ('SUBMITTED', 'ACCEPTED', 'IN_PROGRESS', 'WAITING_PARTS', 'COMPLETED', 'REJECTED', 'CANCELLED')", name="ck_work_order_status"),
+        CheckConstraint("length(trim(title)) >= 3", name="ck_work_order_title"),
+        Index("ix_work_orders_org_status_created", "organization_id", "status", "created_at"),
+        Index("ix_work_orders_assignee_status", "assigned_user_id", "status"),
+        Index("ix_work_orders_room_created", "room_id", "created_at"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    organization_id = Column(String(32), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False)
+    room_id = Column(String(32), ForeignKey("rooms.id", ondelete="RESTRICT"), nullable=True)
+    reporter_person_id = Column(String(32), ForeignKey("persons.id", ondelete="SET NULL"), nullable=True)
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=False)
+    category = Column(String(40), nullable=False, default="GENERAL")
+    priority = Column(String(16), nullable=False, default="NORMAL")
+    status = Column(String(24), nullable=False, default="SUBMITTED")
+    assigned_user_id = Column(String(36), nullable=True)
+    created_by = Column(String(36), nullable=False)
+    accepted_at = Column(DateTime(timezone=True), nullable=True)
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+    closed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class MaintenanceWorkOrderEvent(Base):
+    __tablename__ = "maintenance_work_order_events"
+    __table_args__ = (
+        CheckConstraint("event_type IN ('CREATED', 'ASSIGNED', 'STATUS_CHANGED', 'COMMENT')", name="ck_work_order_event_type"),
+        Index("ix_work_order_events_order_time", "work_order_id", "created_at"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    work_order_id = Column(String(32), ForeignKey("maintenance_work_orders.id", ondelete="RESTRICT"), nullable=False)
+    actor_user_id = Column(String(36), nullable=False)
+    event_type = Column(String(24), nullable=False)
+    previous_status = Column(String(24), nullable=True)
+    new_status = Column(String(24), nullable=True)
+    note = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))

@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import (
     OrgType, RoomStatus, PersonType, ContractStatus, MeterType,
-    CredentialStatus, AccessAction, InvoiceType, InvoiceStatus, PaymentMethod
+    CredentialStatus, AccessAction, InvoiceType, InvoiceStatus, PaymentMethod, WorkOrderPriority, WorkOrderStatus
 )
 
 
@@ -277,4 +277,62 @@ class InvoiceAdjustmentOut(BaseModel):
     new_amount_usd: float
     reason: str
     actor_id: str
+    created_at: datetime
+
+
+# ---------------- Maintenance work orders ----------------
+class MaintenanceWorkOrderCreate(BaseModel):
+    organization_id: str
+    room_id: Optional[str] = None
+    reporter_person_id: Optional[str] = None
+    title: str = Field(min_length=3, max_length=200)
+    description: str = Field(min_length=3, max_length=5000)
+    category: str = Field(default="GENERAL", min_length=2, max_length=40)
+    priority: WorkOrderPriority = WorkOrderPriority.NORMAL
+
+
+class MaintenanceWorkOrderOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    organization_id: str
+    room_id: Optional[str] = None
+    reporter_person_id: Optional[str] = None
+    title: str
+    description: str
+    category: str
+    priority: WorkOrderPriority
+    status: WorkOrderStatus
+    assigned_user_id: Optional[str] = None
+    created_by: str
+    accepted_at: Optional[datetime] = None
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    closed_at: Optional[datetime] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class MaintenanceWorkOrderAssign(BaseModel):
+    assigned_user_id: Optional[str] = None
+    note: Optional[str] = Field(default=None, max_length=1000)
+
+
+class MaintenanceWorkOrderStatusUpdate(BaseModel):
+    status: WorkOrderStatus
+    note: str = Field(min_length=3, max_length=1000)
+
+
+class MaintenanceWorkOrderComment(BaseModel):
+    note: str = Field(min_length=1, max_length=2000)
+
+
+class MaintenanceWorkOrderEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    work_order_id: str
+    actor_user_id: str
+    event_type: str
+    previous_status: Optional[str] = None
+    new_status: Optional[str] = None
+    note: Optional[str] = None
     created_at: datetime
