@@ -30,7 +30,7 @@ describe("MaintenanceWorkOrdersPage",()=>{
     mockInitial(true);
     render(<MaintenanceWorkOrdersPage/>);
     expect(await screen.findAllByText("Water pipe leak")).toBeTruthy();
-    expect(screen.getByText("工单已提交")).toBeTruthy();
+    expect(await screen.findByText("工单已提交")).toBeTruthy();
     expect(screen.getByText("technician · STAFF")).toBeTruthy();
     expect(api.mock.calls.some(x=>x[0]==="/maintenance/work-orders?limit=100")).toBe(true);
   });
@@ -38,7 +38,7 @@ describe("MaintenanceWorkOrdersPage",()=>{
     setRole("STAFF");
     mockInitial(false);
     render(<MaintenanceWorkOrdersPage/>);
-    expect(await screen.findByText("Water pipe leak")).toBeTruthy();
+    expect(await screen.findAllByText("Water pipe leak")).toBeTruthy();
     expect(screen.queryByText("提交维修工单")).toBeNull();
     expect(screen.queryByText("分派成员")).toBeNull();
   });
