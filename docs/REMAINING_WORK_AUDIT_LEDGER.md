@@ -653,5 +653,19 @@
 - 新增 tenant migration `0013_parking_management`、后端 API、PostgreSQL 测试、租户 Web 停车管理页面。
 - 费用规则：离场时按小时向上取整，最低计费 1 小时；按入场时费率快照计算；金额大于零时生成现有财务模块的 OTHER 类型未付款账单，零费率不生成账单。
 - 并发控制：车辆/停车位/许可/停车记录使用行锁，数据库 partial unique indexes 阻止同一车辆或同一停车位同时存在多条 IN_PARKING 记录。
-- 当前分支：`feature/parking-management`。CI 和最终合并状态待 PR 创建后记录。
+- PR #39 已合并：`feat(parking): add vehicle permits, entry exit and fee billing`。合并 commit / main HEAD：`8723f014dd2373b7209ffb0809dac58e037eb750`。
+- 最新 HEAD `df7b5497e56bbfe40f2772557962eb2aa9dfa85b` 的 PostgreSQL 18 migration + pytest：174 passed，2304 warnings；Web TypeScript、Vitest、production build 全部成功。Push/PR backend 与 Push/PR Web checks 均 success。
+- 首轮 Web 单元测试发现停车管理测试对重复车牌文本使用单元素查询；已修正测试查询，最新 HEAD 全部 checks 通过。
 - 本批不实现车牌识别摄像头/道闸硬件协议、自动扣款、停车月卡支付网关或第三方支付；停车费用以账单形式进入既有财务收款流程。
+
+
+## 42. 停车管理交付确认与累计进度校准（2026-12-27）
+
+- PR #39 已完成 squash merge；当前 main：`8723f014dd2373b7209ffb0809dac58e037eb750`。合并后没有开放 PR。
+- 交付数量：PR #1、#3–#39 共 38 个已合并 PR；其中 36 个产品功能 PR、2 个台账/文档 PR（#21、#36）；PR #2 未合并。
+- 本阶段连续交付：PR #35 维修工单；PR #37 门禁凭证 hash-only；PR #38 访客预约/审批/进出场；PR #39 停车位/车辆/许可/进出场/费用账单。
+- 当前工程功能完成度估算约 68–73%（按模块权重人工估算，不等同测试覆盖率或生产就绪率）。
+- 当前剩余高优先级：认证登录限流与会话撤销；跨租户/跨组织授权矩阵全量测试；访问设备低熵凭证轮换、设备 TLS/真实协议联调；租户数据库备份/恢复演练；Scheduler 生产安装启用；生产监控/容量测试。
+- 中优先级：移动端 Flutter；访客自助预约/动态二维码；停车摄像头/道闸硬件接入；维修独立管理验收及费用闭环。
+- 生产状态：未部署生产环境、未完成真实设备联调、未验证备份恢复；Scheduler 虽有代码和 systemd unit，尚无生产启用证据。不得把功能合并视为生产上线。
+- 下一批建议优先审计并实施认证安全：登录失败限流、平台身份/租户访问 token 生命周期、会话撤销与用户/租户/成员停用后的即时失效；随后补齐跨租户授权测试矩阵。
