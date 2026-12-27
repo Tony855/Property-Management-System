@@ -433,3 +433,23 @@
 - 新增租户端物业资产页面：组织/项目创建、楼栋创建、房间/单元创建，资产列表和组织/楼栋筛选。
 - 后端沿用既有 organizations/buildings/rooms API，按组织授权与套餐配额执行；本批不修改数据库 schema。
 - 需要完成前端测试、TypeScript、Vitest、生产构建和 PostgreSQL 18 全量 CI；验证通过后再合并。
+
+
+## 24. 批次 F 物业资产 Web 基础完成（PR #29）
+
+- PR #29 已合并：`feat(web): add tenant property organization and room management`。
+- 最终 HEAD：`225d0b15a0d33898f318e6b749c8e9abbaeb87a2`。
+- 合并 commit / main HEAD：`ed1852733318fa892af4660fb14e85d4c1a9071e`。
+- Web Push/PR CI run `52089366681`、`52089371151` success；Backend Push/PR CI run `52089366782`、`52089371112` success。
+- 前端 TypeScript、Vitest、production build 通过；PostgreSQL 18 全量测试两次均为 159 passed，2275 warnings。
+- 支持创建组织/物业项目、楼栋、房间/单元，资产数量和组织/楼栋筛选；后端继续执行对象权限和套餐配额。
+- 初期测试发现测试间 DOM 未清理及 option label 包含类型后缀；修复后最终 CI 全绿。
+- 下一批：租户人员档案、租赁合同、租金账单管理 Web 工作流。维修、门禁、支付操作等仍未完整接入 Web。
+
+## 25. 批次 F 人员与租赁合同 Web（PR #30 开发中）
+
+- 分支：`feature/web-people-contracts`，基线 main `ed1852733318fa892af4660fb14e85d4c1a9071e`。
+- 新增租户端人员档案、合同创建/终止、租金账单生成和账单列表。
+- 普通人员页面不创建 EMPLOYEE 类型；企业员工必须通过宿舍模块 onboard/offboard，防止绕过 EmployeeProfile、住宿、门禁和审计联动。
+- 合同房间、人员、账单列表均使用现有组织授权 API；后端再次检查组织范围。
+- 本批无 schema migration；需要前端与 PostgreSQL 18 后端全量 CI 验证。
