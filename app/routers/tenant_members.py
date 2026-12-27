@@ -375,7 +375,8 @@ def accept_invitation(
         db.commit()
         db.refresh(membership)
         return {"user_id": identity.user_id, "username": identity.username,
-                "tenant_id": invitation.tenant_id, "role": membership.role,
+                "tenant_id": invitation.tenant_id, "tenant_slug": tenant.slug,
+                "role": membership.role,
                 "is_active": membership.is_active, "invitation_status": invitation.status}
     except HTTPException:
         db.rollback()
