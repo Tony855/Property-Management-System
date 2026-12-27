@@ -625,5 +625,19 @@
 - 新 migration：`0011_access_credential_hash_only`，将既有编码批量转换为 digest，建立 digest 唯一约束，然后删除原始 `credential_code` 列。迁移不可逆，回滚必须使用迁移前备份；不能从 digest 恢复原始编码。
 - Web 列表不再读取或显示原始编码；只在签发成功时显示一次，现有设备请求仍使用原始凭证编码，后端在服务端计算 digest 后校验。
 - 新增/更新 API 测试：签发响应返回编码、列表响应不包含编码或 digest、设备凭证校验仍有效、撤销后拒绝、重复编码冲突。
-- 当前分支：`security/access-credential-hash-only`。最新 CI、migration 验证和最终合并状态待 PR 创建后记录。
+- PR #37 已合并：`security(access): hash credentials and return codes once`。合并 commit / main HEAD：`44b71e116c6033a4198d300545d5ba7712641dd1`。
+- 最新 HEAD 的 PostgreSQL 18 migration + pytest：164 passed，2281 warnings；Web TypeScript、Vitest、production build 全部成功。两项 PR checks `tests`、`web` 均 success。
+- Review submissions 和 inline review threads 为空；合并前确认最新 head/base SHA、mergeable=true，并使用 expected_head_sha squash 合并。
 - 安全注意：SHA-256 digest 对高熵随机编码适用；迁移会为既有凭证生成 digest，但低熵/短编码仍有离线字典猜测风险。建议在设备兼容窗口内逐批轮换为系统生成的高熵随机编码。真实设备协议联调和生产 TLS/密钥管理仍未完成。
+
+
+## 40. 访客预约与出入场管理（PR #38 开发中）
+
+- 基线 main：`44b71e116c6033a4198d300545d5ba7712641dd1`。
+- 审计确认仓库此前没有 visitor/parking API、模型、数据库迁移或租户 Web 页面。
+- 本批访客管理范围：租户组织内访客预约；可选关联房间和接待人；访客姓名/可选联系电话/来访事由；带时区的预约起止时间；管理员/物业经理审批或拒绝；预约取消；授权员工/管理员在预约有效时段登记入场和离场；不可变事件时间线。
+- 权限：租户数据库隔离；每个读写操作按组织授权；TENANT_OWNER/TENANT_ADMIN/PROPERTY_MANAGER 审批；具备组织写权限的 STAFF 可登记预约和办理入场/离场；VIEWER 只读。
+- 新 tenant migration：`0012_visitor_management`，创建访客预约与事件表、状态/时间约束、查询索引和不可变事件触发器。
+- 新增后端路由 `/visitors`、Pydantic schemas、PostgreSQL 测试；新增租户 Web 访客管理页、导航和首页入口。
+- 当前分支：`feature/visitor-management`。CI 和最终合并状态待 PR 创建后记录。
+- 本批不包含访客自助小程序、二维码/动态通行令牌、门禁硬件协议、自动过期 Scheduler、停车位/车辆/停车收费；预约有效期由 check-in 接口强制校验。停车管理单独列为后续批次。
