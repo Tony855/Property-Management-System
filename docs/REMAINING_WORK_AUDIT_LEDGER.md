@@ -601,3 +601,17 @@
 - 已在 PR #35 分支追加修复：非租户管理员成员分派前必须具有该组织读取授权；新增回归测试覆盖无授权拒绝、有授权成功。
 - 修复后的新 HEAD 必须重新通过 Push/PR 后端 PostgreSQL 18 全量测试、Web CI，并重新检查 review/threads 和 mergeable。通过前不得合并。
 - 仍需评估维修工单是否需要单独的管理人员完工验收状态；当前 `COMPLETED` 可由被分派员工设置，不能将其误称为“管理员验收通过”。
+
+
+## 38. PR #35 维修工单完成与总台账校准（2026-12-27）
+
+- PR #35 已通过最新 HEAD 的全部三组 CI 并以 squash 合并：<https://github.com/Tony855/Property-Management-System/pull/35>。
+- PR 最终 HEAD：`48e75de53aae4d46615ce7bbce2a12c29720d8f0`；合并提交及当前 main：`a1dd3a82f5a16083270641ee53633a7dad728922`。
+- 最新 HEAD CI：Web PR run `52097224606` success；Backend PR run `52097224611` success；Backend Push run `52097219168` success。
+- 合并前检查 PR state=open、mergeable=true、head/base SHA 与预期一致；Review submissions 和 inline review threads 为空。没有把空 Review 列表描述成人工审查通过。
+- PR #35 独立复核发现并修复维修工单分派授权缺口：非租户管理员目标成员必须对工单组织拥有 `can_read` 权限；无授权返回 422，并新增“无授权拒绝/有授权成功”回归测试。
+- 已交付：维修报修、组织/房间关联、优先级、分派、员工状态推进、备注、不可变事件时间线、组织访问控制和租户成员校验；新增 tenant migration `0010_maintenance_work_orders`。
+- 业务边界：当前被分派员工可将工单设为 `COMPLETED`，这不是独立的管理人员验收。维修费用生成、审批和结算也未包含在本 PR。
+- 交付统计校准：PR #1、#3–#35 已合并，共 34 个 PR，其中 PR #21 为台账/文档交付，另外 33 个为产品功能交付；PR #2 历史同步 PR 未合并。
+- 本次合并后没有开放 PR（2026-12-27 检查）；下一阶段应以当前 main 为基线，优先开展访客管理与停车管理领域审计/实现，并同步处理门禁凭证原始编码存储的高风险问题。
+- 生产上线仍未完成：没有服务器部署证据；Scheduler 尚未证明已在生产启用；备份恢复、真实门禁设备协议联调、移动端和容量/故障演练仍属于后续交付。
