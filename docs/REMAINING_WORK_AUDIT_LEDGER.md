@@ -395,3 +395,22 @@
 - 新增显式密钥撤销接口；撤销后 heartbeat 立即拒绝，重新轮换才可恢复。设备解绑清空密钥摘要；在线状态定义为最近 5 分钟成功心跳，未来时间戳不被视为在线。
 - 新增网关测试：首次签发、列表不泄露密钥、有效/无效密钥、停用/解绑拒绝、轮换后旧密钥失效、未配置密钥拒绝、STAFF 不可管理设备密钥。
 - PostgreSQL 18 全量 CI 当前成功（run `52079056505`，HEAD `d84b5e83f13c8de65b46927d9fd6d3eed6d48b01`）。尚需最新 HEAD 再跑 PR CI，review 检查后才可合并。
+
+
+## 20. 批次 E 设备独立密钥与心跳完成（PR #27）
+
+- PR #27 已合并：`feat(devices): add per-device credentials and authenticated heartbeat`。
+- 最终 HEAD：`7852367d9f6f99a82a7bce8e9bb4f7386f2abafa`。
+- 合并 commit / main HEAD：`90f6b0b08e1a4ae7f0ac65ca3bea6160c95839cf`。
+- Push CI run `52087331157` success；PR CI run `52087340862` success。
+- PostgreSQL 18 全量测试两次均为 158 passed，2275 warnings；tenant/platform migrations 成功。
+- 完成设备首次密钥签发、hash-only 存储、一次性明文返回、管理员轮换/撤销、解绑撤权、X-Device-Key 心跳、固件版本/心跳计数、5 分钟在线判定。
+- 批次 E 的设备 Web 管理页面尚未完成；生产部署和真实设备联调仍未进行。
+
+## 21. 批次 E 设备管理 Web 页面（PR #28 开发中）
+
+- 分支：`feature/web-device-management`，基线 main `90f6b0b08e1a4ae7f0ac65ca3bea6160c95839cf`。
+- 新增租户端设备管理页面：设备登记、一次性密钥显示/复制、设备清单、在线/离线状态、心跳/固件、停用/启用、永久解绑、密钥轮换和撤销。
+- 仅 TENANT_OWNER / TENANT_ADMIN 显示管理入口，后端仍执行权限检查。
+- 审计发现并修复一个边界：未来时间戳的 last_seen 不应被判断为在线；新增回归测试。
+- 当前分支尚待前端 typecheck/Vitest/build 与 PostgreSQL 18 全量测试通过；未合并。

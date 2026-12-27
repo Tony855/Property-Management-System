@@ -57,7 +57,7 @@ def _device_payload(device: PlatformDevice):
         "last_seen_at": device.last_seen_at,
         "is_online": bool(
             device.status == "ACTIVE" and device.last_seen_at is not None
-            and (datetime.now(timezone.utc) - (
+            and timedelta(0) <= (datetime.now(timezone.utc) - (
                 device.last_seen_at.replace(tzinfo=timezone.utc)
                 if device.last_seen_at.tzinfo is None else device.last_seen_at
             )) <= timedelta(minutes=5)

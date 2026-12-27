@@ -61,3 +61,24 @@
 
 .recon-pagination{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:12px 0;color:#627d98;font-size:10px}
 .recon-pagination span{min-width:130px;text-align:center}
+
+
+/* Device registry and credential operations */
+.device-register-form{display:grid;grid-template-columns:1.2fr 1fr 1.2fr auto;gap:12px;align-items:end}
+.device-register-form label{display:grid;gap:7px;font-size:11px;font-weight:600;color:#486581}
+.device-register-form input,.device-register-form select{min-width:0;border:1px solid #d9e2ec;border-radius:8px;background:#fff;padding:10px 11px;font-size:11px;color:#334e68}
+.device-table{min-width:850px}
+.device-table td small{display:block;color:#829ab1;font-size:10px;margin-top:5px}
+.device-actions{display:flex;flex-wrap:wrap;gap:6px;min-width:180px}
+.button-danger{background:#fff;color:#b42318;border:1px solid #fecdca}
+.device-status{display:inline-flex;padding:4px 8px;border-radius:99px;background:#f2f4f7;color:#475467;font-size:10px;font-weight:700}
+.device-status.active{background:#ecfdf3;color:#027a48}
+.device-status.inactive{background:#fff7ed;color:#c2410c}
+.device-status.unbound{background:#f2f4f7;color:#667085}
+.issued-key-panel{display:grid;gap:10px;border:1px solid #fdb022}
+.issued-key-heading{display:flex;align-items:center;gap:8px;color:#93370d}
+.issued-key-panel p{margin:0;color:#7a2e0e;font-size:11px;line-height:1.6}
+.issued-key-panel code{display:block;overflow-wrap:anywhere;white-space:normal;background:#fff8eb;border-radius:8px;padding:12px;font-size:12px;color:#7a2e0e}
+.issued-key-panel button{justify-self:start}
+@media(max-width:1000px){.device-register-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.device-register-form{grid-template-columns:1fr}.device-actions{min-width:150px}}

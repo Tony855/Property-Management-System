@@ -1,4 +1,5 @@
 import hashlib
+from datetime import datetime, timedelta, timezone
 
 from app.platform_models import PlatformDevice
 from app.tenancy import TenantContext, get_tenant_context, platform_session
@@ -168,3 +169,17 @@ def test_device_key_revocation_blocks_heartbeat_and_rotation_reissues(client):
     assert reissued.json()["has_device_key"] is True
     assert reissued.json()["key_revoked_at"] is None
     assert reissued.json()["device_api_key"] != created["device_api_key"]
+
+
+def test_future_heartbeat_timestamp_is_not_reported_online(client):
+    created = _register_device(client, "heartbeat-sensor-future-001")
+    db = platform_session()
+    try:
+        device = db.get(PlatformDevice, created["id"])
+        device.last_seen_at = datetime.now(timezone.utc) + timedelta(days=1)
+        db.commit()
+    finally:
+        db.close()
+    listed = client.get("/tenant/devices")
+    item = next(x for x in listed.json() if x["id"] == created["id"])
+    assert item["is_online"] is False

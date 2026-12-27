@@ -1,4 +1,4 @@
-import { Banknote, BedDouble, Building2, LayoutDashboard, LogOut, ShieldCheck } from "lucide-react";
+import { Banknote, BedDouble, Building2, Cpu, LayoutDashboard, LogOut, ShieldCheck } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 
@@ -13,7 +13,7 @@ export function AppShell({ kind }: { kind: "platform" | "tenant" }) {
       <nav>{isPlatform ? <>
         <NavLink to="/platform"><LayoutDashboard size={17}/>平台总览</NavLink>
         <NavLink to="/platform/tenants"><Building2 size={17}/>租户管理</NavLink>
-      </> : <><NavLink to="/tenant"><Building2 size={17}/>工作区首页</NavLink><NavLink to="/tenant/dormitory"><BedDouble size={17}/>公司宿舍</NavLink><NavLink to="/tenant/finance-reconciliation"><Banknote size={17}/>银行对账</NavLink></>}</nav>
+      </> : <><NavLink to="/tenant"><Building2 size={17}/>工作区首页</NavLink><NavLink to="/tenant/dormitory"><BedDouble size={17}/>公司宿舍</NavLink><NavLink to="/tenant/finance-reconciliation"><Banknote size={17}/>银行对账</NavLink><NavLink to="/tenant/devices"><Cpu size={17}/>设备管理</NavLink></>}</nav>
       <div className="sidebar-bottom"><ShieldCheck size={16}/>身份与租户隔离</div>
     </aside>
     <main className="main-area">
