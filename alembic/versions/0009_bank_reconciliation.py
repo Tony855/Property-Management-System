@@ -10,6 +10,14 @@ depends_on = None
 
 
 def upgrade():
+    # PostgreSQL enum values are additive; downgrade intentionally leaves BANK_TRANSFER
+    # in the enum type so existing historical rows are never rewritten.
+    op.execute("ALTER TYPE paymentmethod ADD VALUE IF NOT EXISTS 'BANK_TRANSFER'")
+    op.add_column("payments", sa.Column("bank_reference", sa.String(160), nullable=True))
+    op.create_index(
+        "ix_payments_bank_reference", "payments", ["bank_reference"],
+        postgresql_where=sa.text("bank_reference IS NOT NULL"),
+    )
     op.create_index("ix_payments_amount_paid_at", "payments", ["amount_usd", "paid_at"])
     op.create_table(
         "bank_statement_imports",
@@ -139,6 +147,8 @@ def upgrade():
 
 
 def downgrade():
+    op.drop_index("ix_payments_bank_reference", table_name="payments")
+    op.drop_column("payments", "bank_reference")
     op.drop_index("ix_payments_amount_paid_at", table_name="payments")
     for table in ("bank_statement_match_suggestions", "bank_statement_match_decisions"):
         op.execute(f"DROP TRIGGER IF EXISTS trg_{table}_immutable ON {table}")
