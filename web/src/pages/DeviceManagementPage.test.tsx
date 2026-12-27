@@ -12,7 +12,7 @@ const auth = vi.mocked(useAuth);
 
 function setRole(role: string) {
   auth.mockReturnValue({
-    session: { kind: "tenant", token: "tenant-token", role, tenantId: "tenant-1", tenantSlug: "tenant" },
+    session: { kind: "tenant", token: "tenant-token", expiresIn: 1800, expiresAt: Date.now() + 1800000, role, tenantId: "tenant-1", tenantSlug: "tenant" },
     loginPlatform: vi.fn(), loginTenant: vi.fn(), logout: vi.fn(),
   });
 }
