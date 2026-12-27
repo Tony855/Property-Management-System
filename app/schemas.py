@@ -420,6 +420,10 @@ class ParkingSpaceOut(BaseModel):
     created_at: datetime
 
 
+class ParkingSpaceStatusUpdate(BaseModel):
+    status: ParkingSpaceStatus
+
+
 class VehicleCreate(BaseModel):
     organization_id: str
     person_id: Optional[str] = None
