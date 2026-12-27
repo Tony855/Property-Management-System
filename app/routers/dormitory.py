@@ -538,7 +538,8 @@ def move_bed_assignment(assignment_id: str, payload: BedMove,
     assignment.end_reason = _reason(payload.reason)
     new_assignment = models.DormitoryBedAssignment(
         id=uuid.uuid4().hex, bed_id=new_bed.id, employee_profile_id=employee.id,
-        start_date=payload.effective_date, expected_end_date=assignment.expected_end_date,
+        start_date=payload.effective_date,
+        expected_end_date=(assignment.expected_end_date if assignment.expected_end_date is None or assignment.expected_end_date >= payload.effective_date else None),
         status="ACTIVE", assigned_by=context.user_id,
     )
     db.add(new_assignment)
@@ -619,6 +620,11 @@ def offboard_employee(employee_id: str, payload: EmployeeOffboard,
             models.AccessCredential.status == models.CredentialStatus.ACTIVE,
         ).with_for_update().all()
         for credential in credentials:
+            credential_room = db.get(models.Room, credential.room_id)
+            credential_building = db.get(models.Building, credential_room.building_id) if credential_room else None
+            if credential_building is None:
+                raise HTTPException(status_code=409, detail="员工存在无法解析所属组织的门禁凭证，需先人工核验")
+            require_organization_access(db, context, credential_building.organization_id, write=True)
             credential.status = models.CredentialStatus.REVOKED
             revoked_credentials += 1
     employee.employment_status = "LEFT"
