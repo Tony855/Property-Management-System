@@ -19,20 +19,20 @@ function mockData(){
   api.mockResolvedValueOnce([{id:"building-1",organization_id:"org-1",name:"Tower A"}]);
   api.mockResolvedValueOnce([{id:"room-1",building_id:"building-1",code:"A-101"}]);
   api.mockResolvedValueOnce([{id:"person-1",name:"Alice",person_type:"tenant",organization_id:"org-1",is_active:true}]);
-  api.mockResolvedValueOnce([{id:"credential-1",person_id:"person-1",room_id:"room-1",credential_code:"AABBCCDDEEFF001122334455",status:"active",created_at:"2026-01-01T00:00:00Z"}]);
+  api.mockResolvedValueOnce([{id:"credential-1",person_id:"person-1",room_id:"room-1",status:"active",created_at:"2026-01-01T00:00:00Z"}]);
   api.mockResolvedValueOnce([{id:"log-1",credential_id:"credential-1",room_id:"room-1",person_id:"person-1",action:"granted",occurred_at:"2026-01-01T10:00:00Z"}]);
 }
 describe("AccessControlPage",()=>{
   afterEach(()=>cleanup());
   beforeEach(()=>{api.mockReset();setRole("TENANT_OWNER");});
 
-  it("masks credential codes by default and supports deliberate reveal",async()=>{
+  it("never receives or reveals stored credential codes in the list",async()=>{
     mockData();
     render(<AccessControlPage/>);
     expect((await screen.findAllByText("Alice")).length).toBeGreaterThan(0);
-    expect(screen.getByText("AABB••••••••4455")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button",{name:"显示"}));
-    expect(screen.getByText("AABBCCDDEEFF001122334455")).toBeTruthy();
+    expect(screen.getByText("CREDENTI")).toBeTruthy();
+    expect(screen.queryByRole("button",{name:"显示"})).toBeNull();
+    expect(screen.queryByText("AABBCCDDEEFF001122334455")).toBeNull();
     expect(screen.getByText("允许")).toBeTruthy();
     expect(api.mock.calls.map(x=>x[0])).toEqual([
       "/organizations","/buildings","/rooms","/persons","/access/credentials","/access/logs",
