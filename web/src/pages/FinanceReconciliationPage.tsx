@@ -139,6 +139,10 @@ export function FinanceReconciliationPage() {
     const params = new URLSearchParams({ limit: String(linePageSize), offset: String(lineOffset) });
     if (statusFilter !== "ALL") params.set("status", statusFilter);
     const result = await apiRequest<{items: StatementLine[]; total: number}>(`/finance/bank-statements/${selectedImportId}/lines?${params.toString()}`, token);
+    if (lineOffset > 0 && lineOffset >= result.total) {
+      setLineOffset(Math.max(0, Math.floor((result.total - 1) / linePageSize) * linePageSize));
+      return;
+    }
     setLines(result.items); setLineTotal(result.total);
     const pendingIds = result.items.filter(x => x.reconciliation_status === "SUGGESTED").map(x => x.id);
     if (!pendingIds.length) { setSuggestions({}); return; }
