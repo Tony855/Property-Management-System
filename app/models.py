@@ -110,6 +110,14 @@ class WorkOrderStatus(str, enum.Enum):
     REJECTED = "REJECTED"
     CANCELLED = "CANCELLED"
 
+class VisitorStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+    CHECKED_IN = "CHECKED_IN"
+    CHECKED_OUT = "CHECKED_OUT"
+
 
 # --------------------------------------------------------------------------
 # 组织(物业 / 公司 / 宿舍 / 出租房业主单元)
@@ -672,5 +680,53 @@ class MaintenanceWorkOrderEvent(Base):
     event_type = Column(String(24), nullable=False)
     previous_status = Column(String(24), nullable=True)
     new_status = Column(String(24), nullable=True)
+    note = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+# --------------------------------------------------------------------------
+# 访客预约、审批与出入场事件
+# --------------------------------------------------------------------------
+
+class VisitorPass(Base):
+    __tablename__ = "visitor_passes"
+    __table_args__ = (
+        CheckConstraint("status IN ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'CHECKED_IN', 'CHECKED_OUT')", name="ck_visitor_pass_status"),
+        CheckConstraint("expected_end_at > expected_start_at", name="ck_visitor_pass_time_range"),
+        CheckConstraint("length(trim(visitor_name)) >= 2", name="ck_visitor_pass_name"),
+        Index("ix_visitor_passes_org_status_start", "organization_id", "status", "expected_start_at"),
+        Index("ix_visitor_passes_room_start", "room_id", "expected_start_at"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    organization_id = Column(String(32), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False)
+    room_id = Column(String(32), ForeignKey("rooms.id", ondelete="RESTRICT"), nullable=True)
+    host_person_id = Column(String(32), ForeignKey("persons.id", ondelete="RESTRICT"), nullable=True)
+    visitor_name = Column(String(120), nullable=False)
+    visitor_phone = Column(String(40), nullable=True)
+    purpose = Column(String(500), nullable=False)
+    expected_start_at = Column(DateTime(timezone=True), nullable=False)
+    expected_end_at = Column(DateTime(timezone=True), nullable=False)
+    status = Column(String(20), nullable=False, default="PENDING")
+    created_by = Column(String(36), nullable=False)
+    approved_by = Column(String(36), nullable=True)
+    approved_at = Column(DateTime(timezone=True), nullable=True)
+    checked_in_at = Column(DateTime(timezone=True), nullable=True)
+    checked_out_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class VisitorPassEvent(Base):
+    __tablename__ = "visitor_pass_events"
+    __table_args__ = (
+        CheckConstraint("event_type IN ('CREATED', 'APPROVED', 'REJECTED', 'CANCELLED', 'CHECKED_IN', 'CHECKED_OUT')", name="ck_visitor_pass_event_type"),
+        Index("ix_visitor_pass_events_pass_time", "visitor_pass_id", "created_at"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    visitor_pass_id = Column(String(32), ForeignKey("visitor_passes.id", ondelete="RESTRICT"), nullable=False)
+    actor_user_id = Column(String(36), nullable=False)
+    event_type = Column(String(24), nullable=False)
     note = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
