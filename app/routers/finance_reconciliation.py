@@ -401,7 +401,7 @@ def reject_bank_statement_suggestion(line_id: str, payload: MatchReject,
         raise HTTPException(status_code=409, detail="该匹配建议已经被拒绝")
     db.add(models.BankStatementMatchDecision(
         id=uuid.uuid4().hex, line_id=line.id, payment_id=payload.payment_id,
-        action="REJECTED", reason=payload.reason.strip(), actor_id=context.user_id,
+        action="REJECTED", reason=_reason(payload.reason), actor_id=context.user_id,
     ))
     rejected_payment_ids = db.query(models.BankStatementMatchDecision.payment_id).filter(
         models.BankStatementMatchDecision.line_id == line.id,
@@ -432,7 +432,7 @@ def ignore_bank_statement_line(line_id: str, payload: LineIgnore,
     line.reconciliation_status = "IGNORED"
     db.add(models.BankStatementMatchDecision(
         id=uuid.uuid4().hex, line_id=line.id, payment_id=None,
-        action="IGNORED", reason=payload.reason.strip(), actor_id=context.user_id,
+        action="IGNORED", reason=_reason(payload.reason), actor_id=context.user_id,
     ))
     _update_import_status(db, statement)
     _audit(db, context, "BANK_STATEMENT_LINE_IGNORED", "bank_statement_line", line.id,
