@@ -1,8 +1,6 @@
-from datetime import date, timedelta
 import uuid
 
-from app import models
-from app.tenancy import TenantContext, get_tenant_context
+from app.tenancy import TenantContext, get_tenant_context, get_tenant_db
 
 
 def _create_org(client, name, org_type):
@@ -156,8 +154,6 @@ def test_employee_offboarding_ends_stay_and_revokes_access_credential(client):
     assert events.status_code == 200
     assert any(row["action"] == "EMPLOYEE_OFFBOARDED" for row in events.json())
 
-    db = client.app.dependency_overrides
-    assert db  # request-scoped test overrides remain active until fixture teardown
 
 
 def test_stay_request_requires_explicit_company_dormitory_link(client):
@@ -180,18 +176,18 @@ def test_stay_request_and_assignment_reads_do_not_leak_ungranted_company_people(
 
     from app.main import app
     from app.access_control import OrganizationAccessGrant
-    from app.tenancy import platform_session
 
-    db = platform_session()
+    tenant_db_generator = app.dependency_overrides[get_tenant_db]()
+    tenant_db = next(tenant_db_generator)
     try:
-        db.add(OrganizationAccessGrant(
+        tenant_db.add(OrganizationAccessGrant(
             id=uuid.uuid4().hex, user_id="restricted-user",
             organization_id=data["dormitory_id"], can_read=True, can_write=False,
             created_by="test-user",
         ))
-        db.commit()
+        tenant_db.commit()
     finally:
-        db.close()
+        tenant_db_generator.close()
 
     app.dependency_overrides[get_tenant_context] = lambda: TenantContext(
         user_id="restricted-user", tenant_id="test-tenant", tenant_slug="test",
@@ -210,11 +206,12 @@ def test_stay_request_and_assignment_reads_do_not_leak_ungranted_company_people(
         assert assignments.json() == []
     finally:
         app.dependency_overrides.pop(get_tenant_context, None)
-        db = platform_session()
+        tenant_db_generator = app.dependency_overrides[get_tenant_db]()
+        tenant_db = next(tenant_db_generator)
         try:
-            db.query(OrganizationAccessGrant).filter_by(
+            tenant_db.query(OrganizationAccessGrant).filter_by(
                 user_id="restricted-user", organization_id=data["dormitory_id"]
             ).delete(synchronize_session=False)
-            db.commit()
+            tenant_db.commit()
         finally:
-            db.close()
+            tenant_db_generator.close()
