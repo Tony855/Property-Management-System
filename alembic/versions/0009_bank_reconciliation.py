@@ -31,6 +31,7 @@ def upgrade():
         sa.CheckConstraint("status IN ('IMPORTED', 'RECONCILING', 'COMPLETED')", name="ck_bank_statement_import_status"),
         sa.CheckConstraint("row_count >= 0", name="ck_bank_statement_row_count"),
     )
+    op.create_index("ix_bank_statement_imports_org_time", "bank_statement_imports", ["organization_id", "imported_at"])
     op.create_table(
         "bank_statement_lines",
         sa.Column("id", sa.String(32), primary_key=True),
@@ -149,4 +150,5 @@ def downgrade():
     op.drop_index("uq_bank_statement_matched_payment", table_name="bank_statement_lines")
     op.drop_index("ix_bank_statement_lines_import_status_date", table_name="bank_statement_lines")
     op.drop_table("bank_statement_lines")
+    op.drop_index("ix_bank_statement_imports_org_time", table_name="bank_statement_imports")
     op.drop_table("bank_statement_imports")
