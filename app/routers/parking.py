@@ -199,7 +199,7 @@ def create_parking_permit(
         space = _get_space(db, payload.space_id)
         if space.organization_id != vehicle.organization_id:
             raise HTTPException(status_code=422, detail="停车位与车辆不属于同一组织")
-        if space.status in {"MAINTENANCE", "INACTIVE"}:
+        if space.status != "AVAILABLE":
             raise HTTPException(status_code=409, detail="该停车位当前不可分配")
     record = models.ParkingPermit(
         id=uuid.uuid4().hex, organization_id=vehicle.organization_id,
