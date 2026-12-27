@@ -94,6 +94,12 @@ def test_import_suggest_and_confirm_match_without_mutating_payment_or_invoice(cl
     assert suggestions.status_code == 200
     assert suggestions.json()[0]["payment_id"] == payment["id"]
     assert suggestions.json()[0]["confidence_score"] == 100
+    batched = client.get(
+        f"/finance/bank-statements/{statement_id}/suggestions",
+        params={"line_ids": [credit["id"]]},
+    )
+    assert batched.status_code == 200
+    assert batched.json()[0]["line_id"] == credit["id"]
 
     confirmed = client.post(f"/finance/bank-statement-lines/{credit['id']}/confirm", json={
         "payment_id": payment["id"], "reason": "核对金额、日期和发票参考号",
