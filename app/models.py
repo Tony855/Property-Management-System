@@ -455,6 +455,7 @@ class DormitoryBedAssignment(Base):
     __tablename__ = "dormitory_bed_assignments"
     __table_args__ = (
         CheckConstraint("status IN ('ACTIVE', 'ENDED')", name="ck_dormitory_assignment_status"),
+        CheckConstraint("expected_end_date IS NULL OR expected_end_date >= start_date", name="ck_dormitory_assignment_expected_dates"),
         CheckConstraint("end_date IS NULL OR end_date >= start_date", name="ck_dormitory_assignment_dates"),
         Index(
             "uq_dormitory_active_bed",
