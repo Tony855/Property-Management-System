@@ -38,13 +38,18 @@ def _get_import(db: Session, import_id: str, *, lock: bool = False):
 
 
 def _get_line(db: Session, line_id: str, *, lock: bool = False):
-    query = db.query(models.BankStatementLine).filter(models.BankStatementLine.id == line_id)
-    if lock:
-        query = query.with_for_update()
-    line = query.one_or_none()
+    # Always lock the parent import before its line to keep lock ordering
+    # consistent with the batch suggestion workflow and avoid deadlocks.
+    line = db.query(models.BankStatementLine).filter(
+        models.BankStatementLine.id == line_id
+    ).one_or_none()
     if line is None:
         raise HTTPException(status_code=404, detail="银行流水明细不存在")
     statement = _get_import(db, line.import_id, lock=lock)
+    if lock:
+        line = db.query(models.BankStatementLine).filter(
+            models.BankStatementLine.id == line_id
+        ).with_for_update().one()
     return line, statement
 
 
@@ -262,11 +267,18 @@ def suggest_bank_statement_matches(import_id: str,
             )
             db.add(suggestion)
             created.append(suggestion)
+        rejected_payment_ids = db.query(models.BankStatementMatchDecision.payment_id).filter(
+            models.BankStatementMatchDecision.line_id == line.id,
+            models.BankStatementMatchDecision.action == "REJECTED",
+        )
         has_suggestions = db.query(models.BankStatementMatchSuggestion.id).filter(
-            models.BankStatementMatchSuggestion.line_id == line.id
+            models.BankStatementMatchSuggestion.line_id == line.id,
+            ~models.BankStatementMatchSuggestion.payment_id.in_(rejected_payment_ids),
         ).first()
         if has_suggestions:
             line.reconciliation_status = "SUGGESTED"
+        elif line.reconciliation_status == "SUGGESTED":
+            line.reconciliation_status = "UNMATCHED"
     statement.status = "RECONCILING"
     _audit(db, context, "BANK_STATEMENT_MATCHES_SUGGESTED", "bank_statement_import",
            statement.id, f"new_suggestions={len(created)}")
