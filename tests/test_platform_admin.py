@@ -35,12 +35,23 @@ def _tenant(status="ACTIVE", slug=None):
 
 
 def _cleanup_tenant(tenant_id):
+    """Remove disposable test tenant data without mutating immutable audit history."""
     db = platform_session()
     try:
-        db.query(PlatformAuditLog).filter_by(tenant_id=tenant_id).delete()
-        db.query(PlatformSubscription).filter_by(tenant_id=tenant_id).delete()
-        db.query(PlatformTenant).filter_by(id=tenant_id).delete()
+        # PlatformAuditLog is append-only and protected by a PostgreSQL trigger.
+        # Its tenant_id is intentionally retained as historical context and is
+        # not a foreign key, so test cleanup must never DELETE audit rows.
+        db.query(PlatformSubscription).filter_by(tenant_id=tenant_id).delete(
+            synchronize_session=False
+        )
+        db.flush()
+        db.query(PlatformTenant).filter_by(id=tenant_id).delete(
+            synchronize_session=False
+        )
         db.commit()
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
