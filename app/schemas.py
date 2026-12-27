@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import (
     OrgType, RoomStatus, PersonType, ContractStatus, MeterType,
-    CredentialStatus, AccessAction, InvoiceType, InvoiceStatus, PaymentMethod, WorkOrderPriority, WorkOrderStatus
+    CredentialStatus, AccessAction, InvoiceType, InvoiceStatus, PaymentMethod, WorkOrderPriority, WorkOrderStatus, VisitorStatus
 )
 
 
@@ -343,5 +343,52 @@ class MaintenanceWorkOrderEventOut(BaseModel):
     event_type: str
     previous_status: Optional[str] = None
     new_status: Optional[str] = None
+    note: Optional[str] = None
+    created_at: datetime
+
+
+# ---------------- Visitor management ----------------
+class VisitorPassCreate(BaseModel):
+    organization_id: str
+    room_id: Optional[str] = None
+    host_person_id: Optional[str] = None
+    visitor_name: str = Field(min_length=2, max_length=120)
+    visitor_phone: Optional[str] = Field(default=None, max_length=40)
+    purpose: str = Field(min_length=2, max_length=500)
+    expected_start_at: datetime
+    expected_end_at: datetime
+
+
+class VisitorPassOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    organization_id: str
+    room_id: Optional[str] = None
+    host_person_id: Optional[str] = None
+    visitor_name: str
+    visitor_phone: Optional[str] = None
+    purpose: str
+    expected_start_at: datetime
+    expected_end_at: datetime
+    status: VisitorStatus
+    created_by: str
+    approved_by: Optional[str] = None
+    approved_at: Optional[datetime] = None
+    checked_in_at: Optional[datetime] = None
+    checked_out_at: Optional[datetime] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class VisitorAction(BaseModel):
+    note: Optional[str] = Field(default=None, max_length=1000)
+
+
+class VisitorPassEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    visitor_pass_id: str
+    actor_user_id: str
+    event_type: str
     note: Optional[str] = None
     created_at: datetime
