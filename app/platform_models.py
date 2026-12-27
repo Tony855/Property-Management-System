@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String,
+    Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, text,
     UniqueConstraint,
 )
 
@@ -120,7 +120,7 @@ class PlatformDevice(PlatformBase):
         CheckConstraint("api_key_hash IS NULL OR (length(api_key_hash) = 64 AND api_key_hash !~ '[^0-9a-f]' AND api_key_version > 0 AND key_rotated_at IS NOT NULL)", name="ck_platform_devices_key_hash"),
         Index("ix_platform_devices_tenant_status", "tenant_id", "status"),
         Index("uq_platform_devices_api_key_hash", "api_key_hash", unique=True,
-              postgresql_where=__import__("sqlalchemy").text("api_key_hash IS NOT NULL")),
+              postgresql_where=text("api_key_hash IS NOT NULL")),
     )
     id = Column(String(36), primary_key=True)
     tenant_id = Column(String(36), ForeignKey("platform_tenants.id", ondelete="RESTRICT"), nullable=False)
