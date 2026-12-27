@@ -94,6 +94,7 @@ def upgrade():
         sa.Column("end_reason", sa.String(500), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.CheckConstraint("status IN ('ACTIVE', 'ENDED')", name="ck_dormitory_assignment_status"),
+        sa.CheckConstraint("expected_end_date IS NULL OR expected_end_date >= start_date", name="ck_dormitory_assignment_expected_dates"),
         sa.CheckConstraint("end_date IS NULL OR end_date >= start_date", name="ck_dormitory_assignment_dates"),
     )
     op.create_index(
