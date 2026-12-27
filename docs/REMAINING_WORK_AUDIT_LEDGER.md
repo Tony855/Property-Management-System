@@ -336,3 +336,30 @@
 - 新文档：`docs/BANK_STATEMENT_RECONCILIATION.md`。
 - 当前 PR #25 计划用于批次 D 后端对账功能；PostgreSQL 18 CI 尚未完成，当前不能合并。
 - 银行 CSV/Excel 解析 UI、银行 Open API、多币种、拆分/合并入账、设备心跳和在线状态仍待后续交付。
+
+
+## 15. 批次 D 银行对账后端合并（2026-12-27）
+
+- PR #25 已合并：`feat(finance): add bank statement reconciliation workflow`。
+- 最终 HEAD：`b20e10c0065741e86a5b0ae2abbff6fbc9a13d18`。
+- 合并 commit / main HEAD：`4e568ef6ee944de42328e9a7c7a239cbde0b344d`。
+- Push CI run `52077509373` success；PR CI run `52077515268` success。
+- PostgreSQL 18 全量测试：151 passed，2275 warnings；平台/租户迁移、0009_bank_recon、PaymentMethod BANK_TRANSFER enum 扩展和银行参考号约束通过。
+- 早期失败已修复并在最终 HEAD 验证：Pydantic Field import；SessionLocal autoflush=False 导致状态统计/建议查询看不到 pending writes（改为显式状态标志和 flush）；银行流水与行锁统一为先锁 import 再锁 line；匹配候选 SQL 先限定组织再 limit。
+- Payment 增加 BANK_TRANSFER 和 bank_reference；银行对账只允许 BANK_TRANSFER，现金/USDT 不可匹配；全额冲正支付不产生候选且不可确认。
+- 批次 D 目前完成后端银行对账核心。Web 对账页面、设备心跳/在线状态/每设备密钥、运营可观测性和外部系统集成仍待完成。
+
+## 16. 当前执行状态
+
+- main：`4e568ef6ee944de42328e9a7c7a239cbde0b344d`。
+- 已合并 PR #1、#3–#25（PR #2 是历史同步关闭未合并），PR #20–#25 均已合并。
+- 当前新分支：`feature/web-finance-reconciliation`，继续批次 D 的银行流水 Web 管理界面。
+- 批次 A、B、C 已交付；批次 D 部分完成；批次 E 生产部署和最终验收未开始。
+
+
+### 16.1 银行对账 Web 页面开发（PR #26）
+
+- 分支：`feature/web-finance-reconciliation`，基线 main `4e568ef6ee944de42328e9a7c7a239cbde0b344d`。
+- 新增租户端银行对账页面：CSV 解析预览、SHA-256 去重导入、组织选择、批次列表、流水分页/状态筛选、匹配建议、候选拒绝、忽略、人工确认和未匹配 CREDIT 手工匹配。
+- 新增批量查询建议 API，按导入批次和当前页 line_ids 一次取回建议，避免前端每条流水发起单独请求。
+- 最新 HEAD 的前端 typecheck/Vitest/build 与 PostgreSQL 18 全量测试待验证；PR #26 未合并。

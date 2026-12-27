@@ -3,11 +3,12 @@ from decimal import Decimal
 import uuid
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app import models
-from app.tenancy import get_tenant_db
+from app.tenancy import TenantContext, enforce_tenant_role, get_tenant_db
 
 
 def _create_company(client, name):
@@ -94,6 +95,12 @@ def test_import_suggest_and_confirm_match_without_mutating_payment_or_invoice(cl
     assert suggestions.status_code == 200
     assert suggestions.json()[0]["payment_id"] == payment["id"]
     assert suggestions.json()[0]["confidence_score"] == 100
+    batched = client.get(
+        f"/finance/bank-statements/{statement_id}/suggestions",
+        params={"line_ids": [credit["id"]]},
+    )
+    assert batched.status_code == 200
+    assert batched.json()[0]["line_id"] == credit["id"]
 
     confirmed = client.post(f"/finance/bank-statement-lines/{credit['id']}/confirm", json={
         "payment_id": payment["id"], "reason": "核对金额、日期和发票参考号",
@@ -295,3 +302,22 @@ def test_bank_transfer_requires_reference_and_cash_cannot_be_reconciled(client):
         "payment_id": cash.json()["id"], "reason": "现金收款不能用于银行流水匹配",
     })
     assert confirm.status_code == 409
+
+
+def test_reconciliation_write_policy_requires_finance_admin_role():
+    staff = TenantContext(
+        user_id="staff-user", tenant_id="tenant", tenant_slug="tenant",
+        tenant_role="STAFF", is_platform_super_admin=False,
+    )
+    with pytest.raises(HTTPException) as denied:
+        enforce_tenant_role(staff, "POST", "/finance/bank-statements/import")
+    assert denied.value.status_code == 403
+
+    viewer = TenantContext(
+        user_id="viewer-user", tenant_id="tenant", tenant_slug="tenant",
+        tenant_role="VIEWER", is_platform_super_admin=False,
+    )
+    with pytest.raises(HTTPException) as viewer_denied:
+        enforce_tenant_role(viewer, "POST", "/finance/bank-statement-lines/line/confirm")
+    assert viewer_denied.value.status_code == 403
+    enforce_tenant_role(staff, "GET", "/finance/bank-statements")

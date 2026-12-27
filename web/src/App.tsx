@@ -8,6 +8,7 @@ import { TenantDirectoryPage } from "./pages/TenantDirectoryPage";
 import { TenantDetailPage } from "./pages/TenantDetailPage";
 import { TenantWorkspacePage } from "./pages/TenantWorkspacePage";
 import { DormitoryManagementPage } from "./pages/DormitoryManagementPage";
+import { FinanceReconciliationPage } from "./pages/FinanceReconciliationPage";
 
 export default function App() {
   return <AuthProvider><BrowserRouter><Routes>
@@ -20,6 +21,7 @@ export default function App() {
     <Route path="/tenant" element={<ProtectedRoute kind="tenant"><AppShell kind="tenant"/></ProtectedRoute>}>
       <Route index element={<TenantWorkspacePage/>}/>
       <Route path="dormitory" element={<DormitoryManagementPage/>}/>
+      <Route path="finance-reconciliation" element={<FinanceReconciliationPage/>}/>
     </Route>
     <Route path="*" element={<Navigate to="/login" replace/>}/>
   </Routes></BrowserRouter></AuthProvider>;
