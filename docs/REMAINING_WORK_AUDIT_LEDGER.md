@@ -3,17 +3,17 @@
 > 审计基准：2026-12-27（UTC+7）
 > 仓库：Tony855/Property-Management-System
 > 基线分支：main
-> 当前 main HEAD：02dff0b2e49acb8acbf08979af4993bb6a55b75d
+> 当前 main HEAD：198633cd71eb3836e20205a01aa5867449e4951e
 > 范围：只记录本独立仓库；旧仓库 Tony855/house-management-system 仅供历史参考，不得修改。
 
 ## 1. 执行摘要
 
-- PR #1、#3–#33 已合并，共 32 个已合并 PR；PR #2 是历史同步 PR，已关闭但未合并，不计入产品功能交付。
-- PR #20–#33 均已合并；PR #20 最终 merge commit 为 `0c11a5d67e3644ea859d96fa9d8eeb2f58eed56c`，其早期 PostgreSQL 测试失败已在后续修复后通过验证并合并。
+- PR #1、#3–#34 已合并：其中 32 个产品交付 PR，PR #21 为台账文档 PR；PR #2 是历史同步 PR，已关闭但未合并。
+- PR #20–#34 均已合并；PR #20 最终 merge commit 为 `0c11a5d67e3644ea859d96fa9d8eeb2f58eed56c`，其早期 PostgreSQL 测试失败已在后续修复后通过验证并合并。
 - 最近完成 PR #26–#33：银行对账 Web、设备密钥/心跳、设备管理 Web、物业资产 Web、人员/合同/租金账单 Web、水电/宽带 Web、财务收款 Web、门禁凭证 Web。
-- 当前 main HEAD：`02dff0b2e49acb8acbf08979af4993bb6a55b75d`。
-- 当前没有未合并的产品 PR；新批次 #34 正在分支 `feature/platform-admin-console` 开发中。
-- 前端 Web 已具备平台控制台和主要租户业务页面；仍缺租户成员/邀请管理 UI、维修工单、访客/停车等领域流程、移动端和生产部署验收。
+- 当前 main HEAD：`198633cd71eb3836e20205a01aa5867449e4951e`。
+- 当前唯一未合并产品 PR：#35，分支 `feature/maintenance-work-orders`；PR #34 租户成员/邀请 Web 已合并。
+- 前端 Web 已具备平台控制台、租户成员/邀请和主要租户业务页面；维修工单正在 PR #35 验收，仍缺访客/停车、移动端和生产部署验收。
 - 不将已合并 PR 数量等同于生产完成度；scheduler 生产启用、真实设备联调、备份恢复和 Debian 13 生产验收仍未完成。
 
 ## 2. 已交付范围（已合并）
@@ -228,7 +228,7 @@
 ### 10.4 当前执行基线
 
 - main 最新已确认 merge SHA：`0c11a5d67e3644ea859d96fa9d8eeb2f58eed56c`。
-- 已合并产品批次：PR #1、#3–#20；PR #21 是台账文档，PR #22 是 Web 前端基础开发。
+- 已合并产品批次：PR #1、#3–#20、#22–#34；PR #21 是台账文档。
 - 下一步：完成 PR #22 验证并合并；然后启动批次 C 公司宿舍/员工住宿领域模型与生命周期，严格实施床位并发唯一占用、入住/调宿/退宿审计和员工离职联动。
 - 生产部署、scheduler 主机启用、TLS、异机备份恢复仍未获得真实环境验收证据，不得标记为完成。
 
@@ -590,3 +590,14 @@
 - Web 页面支持提交报修、组织/状态筛选、分派、状态推进、备注和审计时间线。
 - 不自动修改房间占用状态，不自动生成维修费用账单；费用审批/结算作为后续批次。
 - 需要 PostgreSQL 18 migration、全量 pytest、Web TypeScript/Vitest/build 验证后合并。
+
+ 
+## 37. PR #35 权限复核补充（2026-12-27）
+
+- PR #35 最新审计基线 HEAD：`6f5cc21db6095e14d82f28af6e5a33a794a63a5d`；基线 main：`198633cd71eb3836e20205a01aa5867449e4951e`。
+- 最新 Push 后端 CI `52093819327` success；PR Web CI `52093825378` success；PR Backend CI `52093825347` success。PostgreSQL 18 migration 与 pytest、Web typecheck/Vitest/production build 均通过。
+- Review submissions 和 inline review threads 当前为空；Codex 自动审查因额度限制未完成，不作为审查通过证据。
+- 独立代码复核发现：分派接口此前只验证租户成员有效且非 VIEWER，没有验证目标成员对工单所属组织具备 `can_read` 权限；会造成“分派成功但被分派人无法读取/推进工单”的死路。
+- 已在 PR #35 分支追加修复：非租户管理员成员分派前必须具有该组织读取授权；新增回归测试覆盖无授权拒绝、有授权成功。
+- 修复后的新 HEAD 必须重新通过 Push/PR 后端 PostgreSQL 18 全量测试、Web CI，并重新检查 review/threads 和 mergeable。通过前不得合并。
+- 仍需评估维修工单是否需要单独的管理人员完工验收状态；当前 `COMPLETED` 可由被分派员工设置，不能将其误称为“管理员验收通过”。
