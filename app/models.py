@@ -293,6 +293,9 @@ class Invoice(Base):
 
 class Payment(Base):
     __tablename__ = "payments"
+    __table_args__ = (
+        Index("ix_payments_amount_paid_at", "amount_usd", "paid_at"),
+    )
 
     id = Column(String(32), primary_key=True, default=gen_id)
     invoice_id = Column(String(32), ForeignKey("invoices.id"), nullable=False)
