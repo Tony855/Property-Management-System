@@ -87,6 +87,21 @@ def deactivate_person(
         require_organization_access(db, context, person.organization_id, write=True)
     else:
         _require_admin_for_unassigned(context)
+    if person.person_type == models.PersonType.EMPLOYEE:
+        employee = db.query(models.EmployeeProfile).filter(
+            models.EmployeeProfile.person_id == person.id
+        ).one_or_none()
+        if employee and employee.employment_status != "LEFT":
+            raise HTTPException(
+                status_code=409,
+                detail="员工必须通过 /dormitory/employees/{employee_id}/offboard 办理离职，确保住宿和门禁权限同步撤销",
+            )
+        active_credentials = db.query(models.AccessCredential.id).filter(
+            models.AccessCredential.person_id == person.id,
+            models.AccessCredential.status == models.CredentialStatus.ACTIVE,
+        ).first()
+        if active_credentials:
+            raise HTTPException(status_code=409, detail="员工仍有有效门禁凭证，必须先完成离职联动")
     person.is_active = False
     db.commit()
     return {"id": person_id, "is_active": False}
