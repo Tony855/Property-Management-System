@@ -78,8 +78,6 @@ export function FinanceOperationsPage(){
     const amount=Number(paymentAmount);
     const selectedInvoice=selectedPaymentInvoice;
     const balance=selectedInvoice?Number(selectedInvoice.amount_usd)-Number(selectedInvoice.paid_amount_usd):0;
-    const selectedInvoice=selectedPaymentInvoice;
-    const balance=selectedInvoice?Number(selectedInvoice.amount_usd)-Number(selectedInvoice.paid_amount_usd):0;
     if(!selectedInvoice||!Number.isFinite(amount)||amount<=0||amount>balance){setError("支付金额必须大于 0 且不能超过账单未付余额。");return;}
     if(paymentMethod==="usdt"&&!usdtHash.trim()){setError("USDT 支付必须填写链上交易哈希。");return;}
     if(paymentMethod==="bank_transfer"&&!bankReference.trim()){setError("银行转账必须填写银行流水参考号。");return;}
