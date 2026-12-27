@@ -453,3 +453,23 @@
 - 普通人员页面不创建 EMPLOYEE 类型；企业员工必须通过宿舍模块 onboard/offboard，防止绕过 EmployeeProfile、住宿、门禁和审计联动。
 - 合同房间、人员、账单列表均使用现有组织授权 API；后端再次检查组织范围。
 - 本批无 schema migration；需要前端与 PostgreSQL 18 后端全量 CI 验证。
+
+
+## 26. 批次 F 人员与租赁合同 Web 完成（PR #30）
+
+- PR #30 已合并：`feat(web): add people contracts and rental billing workflow`。
+- 最终 HEAD：`25bf6e517a92bb52773820fe5a497ee6fc0d8bad`。
+- 合并 commit / main HEAD：`68fe5f2daf85acf6ffa6e0fe00a2e3ac37963021`。
+- Web Push/PR CI run `52089909631`、`52089931762` success；Backend Push/PR CI run `52089909645`、`52089931746` success。
+- 前端 TypeScript、Vitest、production build 通过；PostgreSQL 18 全量测试两次均为 159 passed，2275 warnings。
+- 人员页面支持住户/宿舍居住人员/物业员工档案、合同创建/终止、租金账单生成和账单查询。
+- 明确不允许普通人员表单创建/停用 EMPLOYEE，企业员工必须通过员工住宿模块 onboarding/offboarding，保持 EmployeeProfile、住宿、门禁撤权与审计联动。
+- 本批无 schema migration。
+
+## 27. 批次 F 水电与宽带预付费 Web（PR #31 开发中）
+
+- 分支：`feature/web-utilities-broadband`，基线 main `68fe5f2daf85acf6ffa6e0fe00a2e3ac37963021`。
+- 新增水电表登记、读数提交、读数历史、用量/费用/账单展示。
+- 新增宽带套餐创建、房间订阅、续费账单生成、只读状态查询和宽带账单列表。
+- 沿用已有水电读数完整性和宽带预付费生命周期后端；GET 状态不触发停机/数据库写入，续费账单付款前不延长服务。
+- 当前无 schema migration；前端测试与 PostgreSQL 18 CI 待完成。
