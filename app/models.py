@@ -86,6 +86,7 @@ class InvoiceStatus(str, enum.Enum):
 class PaymentMethod(str, enum.Enum):
     CASH = "cash"
     USDT = "usdt"
+    BANK_TRANSFER = "bank_transfer"
 
 
 class FinanceAdjustmentType(str, enum.Enum):
@@ -293,12 +294,19 @@ class Invoice(Base):
 
 class Payment(Base):
     __tablename__ = "payments"
+    __table_args__ = (
+        Index("ix_payments_amount_paid_at", "amount_usd", "paid_at"),
+        Index("ix_payments_bank_reference", "bank_reference",
+              postgresql_where=text("bank_reference IS NOT NULL")),
+        CheckConstraint("(method::text = 'BANK_TRANSFER' AND bank_reference IS NOT NULL AND length(trim(bank_reference)) > 0) OR (method::text <> 'BANK_TRANSFER' AND bank_reference IS NULL)", name="ck_payment_bank_reference_method"),
+    )
 
     id = Column(String(32), primary_key=True, default=gen_id)
     invoice_id = Column(String(32), ForeignKey("invoices.id"), nullable=False)
     amount_usd = Column(Numeric(12, 2), nullable=False)
     method = Column(Enum(PaymentMethod), nullable=False)
     usdt_tx_hash = Column(String(120))
+    bank_reference = Column(String(160), nullable=True)
     received_by = Column(String(100))
     note = Column(String(200))
     paid_at = Column(DateTime, default=datetime.utcnow)
@@ -499,4 +507,102 @@ class DormitoryStayEvent(Base):
     action = Column(String(40), nullable=False)
     actor_id = Column(String(36), nullable=False)
     details = Column(JSONB, nullable=False, default=dict)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+
+
+# --------------------------------------------------------------------------
+# --------------------------------------------------------------------------
+# 银行流水导入与支付对账
+# --------------------------------------------------------------------------
+
+class BankStatementImport(Base):
+    __tablename__ = "bank_statement_imports"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "file_sha256", name="uq_bank_statement_org_hash"),
+        Index("ix_bank_statement_imports_org_time", "organization_id", "imported_at"),
+        CheckConstraint("length(trim(source_file_name)) > 0", name="ck_bank_statement_file_name"),
+        CheckConstraint("length(file_sha256) = 64 AND file_sha256 !~ '[^0-9a-f]'", name="ck_bank_statement_sha256"),
+        CheckConstraint("currency = 'USD'", name="ck_bank_statement_currency_usd"),
+        CheckConstraint("status IN ('IMPORTED', 'RECONCILING', 'COMPLETED')", name="ck_bank_statement_import_status"),
+        CheckConstraint("row_count >= 0", name="ck_bank_statement_row_count"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    organization_id = Column(String(32), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False)
+    source_file_name = Column(String(255), nullable=False)
+    file_sha256 = Column(String(64), nullable=False)
+    currency = Column(String(3), nullable=False, default="USD")
+    row_count = Column(Integer, nullable=False)
+    total_credits_usd = Column(Numeric(12, 2), nullable=False, default=0)
+    total_debits_usd = Column(Numeric(12, 2), nullable=False, default=0)
+    status = Column(String(16), nullable=False, default="IMPORTED")
+    imported_by = Column(String(36), nullable=False)
+    imported_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+
+
+class BankStatementLine(Base):
+    __tablename__ = "bank_statement_lines"
+    __table_args__ = (
+        UniqueConstraint("import_id", "line_number", name="uq_bank_statement_line_number"),
+        CheckConstraint("amount_usd > 0", name="ck_bank_statement_line_positive_amount"),
+        CheckConstraint("direction IN ('CREDIT', 'DEBIT')", name="ck_bank_statement_line_direction"),
+        CheckConstraint("reconciliation_status IN ('UNMATCHED', 'SUGGESTED', 'MATCHED', 'IGNORED')", name="ck_bank_statement_line_status"),
+        CheckConstraint("(reconciliation_status = 'MATCHED' AND matched_payment_id IS NOT NULL AND matched_by IS NOT NULL AND matched_at IS NOT NULL) OR (reconciliation_status <> 'MATCHED' AND matched_payment_id IS NULL AND matched_by IS NULL AND matched_at IS NULL)", name="ck_bank_statement_line_match_fields"),
+        Index("ix_bank_statement_lines_import_status_date", "import_id", "reconciliation_status", "transaction_date"),
+        Index(
+            "uq_bank_statement_matched_payment",
+            "matched_payment_id",
+            unique=True,
+            postgresql_where=text("matched_payment_id IS NOT NULL"),
+        ),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    import_id = Column(String(32), ForeignKey("bank_statement_imports.id", ondelete="RESTRICT"), nullable=False)
+    line_number = Column(Integer, nullable=False)
+    transaction_date = Column(Date, nullable=False)
+    amount_usd = Column(Numeric(12, 2), nullable=False)
+    direction = Column(String(8), nullable=False)
+    counterparty = Column(String(200), nullable=True)
+    reference = Column(String(160), nullable=True)
+    description = Column(String(300), nullable=True)
+    raw_payload = Column(JSONB, nullable=False, default=dict)
+    reconciliation_status = Column(String(16), nullable=False, default="UNMATCHED")
+    matched_payment_id = Column(String(32), ForeignKey("payments.id", ondelete="RESTRICT"), nullable=True)
+    matched_by = Column(String(36), nullable=True)
+    matched_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+
+
+class BankStatementMatchSuggestion(Base):
+    __tablename__ = "bank_statement_match_suggestions"
+    __table_args__ = (
+        UniqueConstraint("line_id", "payment_id", name="uq_bank_statement_suggestion_line_payment"),
+        CheckConstraint("confidence_score >= 0 AND confidence_score <= 100", name="ck_bank_statement_suggestion_score"),
+        CheckConstraint("length(trim(match_reason)) > 0", name="ck_bank_statement_suggestion_reason"),
+        Index("ix_bank_statement_suggestions_line", "line_id"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    line_id = Column(String(32), ForeignKey("bank_statement_lines.id", ondelete="RESTRICT"), nullable=False)
+    payment_id = Column(String(32), ForeignKey("payments.id", ondelete="RESTRICT"), nullable=False)
+    confidence_score = Column(Numeric(5, 2), nullable=False)
+    match_reason = Column(String(300), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+
+
+class BankStatementMatchDecision(Base):
+    __tablename__ = "bank_statement_match_decisions"
+    __table_args__ = (
+        CheckConstraint("action IN ('CONFIRMED', 'REJECTED', 'IGNORED')", name="ck_bank_statement_decision_action"),
+        CheckConstraint("length(trim(reason)) > 0", name="ck_bank_statement_decision_reason"),
+        Index("ix_bank_statement_decisions_line_time", "line_id", "created_at"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    line_id = Column(String(32), ForeignKey("bank_statement_lines.id", ondelete="RESTRICT"), nullable=False)
+    payment_id = Column(String(32), ForeignKey("payments.id", ondelete="RESTRICT"), nullable=True)
+    action = Column(String(16), nullable=False)
+    reason = Column(String(500), nullable=False)
+    actor_id = Column(String(36), nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)

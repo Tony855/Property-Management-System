@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from typing import Optional, List
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import (
     OrgType, RoomStatus, PersonType, ContractStatus, MeterType,
@@ -201,6 +201,7 @@ class PaymentCreate(BaseModel):
     amount_usd: float
     method: PaymentMethod
     usdt_tx_hash: Optional[str] = None
+    bank_reference: Optional[str] = Field(default=None, max_length=160)
     received_by: Optional[str] = None
     note: Optional[str] = None
 
@@ -212,6 +213,7 @@ class PaymentOut(BaseModel):
     amount_usd: float
     method: PaymentMethod
     usdt_tx_hash: Optional[str] = None
+    bank_reference: Optional[str] = None
     received_by: Optional[str] = None
     note: Optional[str] = None
     paid_at: datetime

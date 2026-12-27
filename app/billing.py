@@ -202,7 +202,8 @@ def create_headcount_invoice(db: Session, organization: models.Organization, per
 
 def register_payment(db: Session, invoice: models.Invoice, amount_usd: Decimal,
                       method: models.PaymentMethod, usdt_tx_hash: str = None,
-                      received_by: str = None, note: str = None) -> models.Payment:
+                      received_by: str = None, note: str = None,
+                      bank_reference: str = None) -> models.Payment:
     """Lock the invoice row to prevent concurrent overpayment and duplicate settlement."""
     locked_invoice = db.query(models.Invoice).filter(
         models.Invoice.id == invoice.id
@@ -213,6 +214,12 @@ def register_payment(db: Session, invoice: models.Invoice, amount_usd: Decimal,
         raise ValueError("账单已结清或已作废,无法继续支付")
     if method == models.PaymentMethod.USDT and not usdt_tx_hash:
         raise ValueError("USDT 支付必须提供链上交易哈希 usdt_tx_hash")
+    if method != models.PaymentMethod.USDT and usdt_tx_hash:
+        raise ValueError("只有 USDT 支付可以填写 usdt_tx_hash")
+    if method == models.PaymentMethod.BANK_TRANSFER and not (bank_reference and bank_reference.strip()):
+        raise ValueError("银行转账必须提供银行流水参考号")
+    if method != models.PaymentMethod.BANK_TRANSFER and bank_reference:
+        raise ValueError("只有银行转账支付可以填写 bank_reference")
     remaining = D(locked_invoice.amount_usd) - D(locked_invoice.paid_amount_usd)
     amount_usd = D(amount_usd)
     if amount_usd <= 0:
@@ -221,7 +228,9 @@ def register_payment(db: Session, invoice: models.Invoice, amount_usd: Decimal,
         raise ValueError(f"支付金额(${amount_usd})超过应付余额(${remaining})")
     payment = models.Payment(
         invoice_id=locked_invoice.id, amount_usd=round2(amount_usd), method=method,
-        usdt_tx_hash=usdt_tx_hash, received_by=received_by, note=note,
+        usdt_tx_hash=usdt_tx_hash,
+        bank_reference=bank_reference.strip() if bank_reference else None,
+        received_by=received_by, note=note,
     )
     db.add(payment)
     try:

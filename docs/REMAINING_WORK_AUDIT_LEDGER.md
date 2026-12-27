@@ -300,3 +300,39 @@
 - main：`cb3c41e4e3a1ff787c30f577b3f35c07dad5114a`。
 - PR #20、#21、#22、#23 已合并；批次 C 的 Web 操作界面仍在开发。
 - 后续批次 D 财务/设备/运营集成、批次 E 生产部署与验收仍待执行。
+
+
+## 13. 批次 C 完成与批次 D 启动（2026-12-27）
+
+### 13.1 PR #24 Web 宿舍运营界面已合并
+
+- PR #24：`feat(web): add company dormitory operations workflow`。
+- 最终 HEAD：`8b51757ee033801caafdb0f3289751d78c854388`。
+- 合并 commit / main HEAD：`2f96a2ee57bb370a441fef37e398ff73f40a8f96`。
+- Web CI run `52075184734` success；Backend PR CI run `52075184759` success；Backend push CI run `52075180993` success。
+- 前端 typecheck、Vitest、production build 通过；PostgreSQL 18 migrations 和 pytest 全量通过。
+- 修复原子建档首轮失败：Person 父记录必须显式 flush 后再插入 FK 依赖的 EmployeeProfile；冲突时整个事务回滚，避免孤立 Person。最新 CI 已验证通过。
+- 公司宿舍后端 + Web 操作页面均已交付，批次 C 完成。仍待后续补充 HR 自动同步、考勤/工资联动、批量导入和宿舍费用自动计费。
+
+### 13.2 当前 main 与批次 D
+
+- main：`2f96a2ee57bb370a441fef37e398ff73f40a8f96`。
+- PR #20–#24 均已合并；PR #21 为审计台账文档。
+- 批次 D 启动：银行流水导入与支付对账建议、人工确认、重复匹配保护、对账审计；后续继续设备心跳/在线状态、密钥轮换和运营可观测性。
+- 当前分支：`feature/finance-reconciliation-operations`。
+- 生产 scheduler 主机启用、TLS、备份恢复、外部集成与真实部署仍未取得证据，不得标记为完成。
+
+
+## 14. 批次 D / 银行流水对账开发中（2026-12-27）
+
+- 分支：`feature/finance-reconciliation-operations`，基线 main `2f96a2ee57bb370a441fef37e398ff73f40a8f96`。
+- 新增模型：BankStatementImport、BankStatementLine、BankStatementMatchSuggestion、BankStatementMatchDecision。
+- 新 migration：`0009_bank_recon`，down_revision `0008_dormitory_lifecycle`。
+- 新 API：银行流水导入、批次/明细列表、候选匹配建议、候选拒绝、人工确认、忽略非收款流水。
+- 对账候选限定同组织、金额精确到 USD 0.01、支付日期 ±3 天；参考号只提高建议分，不自动确认。
+- 一笔 Payment 最多匹配一条流水；同文件 SHA-256 防重复；流水源字段、匹配建议、人工决策由 PostgreSQL 触发器保护为不可变。
+- 人工确认只关联既有 Payment，不创建 Payment、不更新 Invoice paid_amount/status；已全额冲正的 Payment 不可匹配。
+- 新增测试：导入/建议/确认、重复文件、重复支付匹配、跨组织拒绝、DEBIT 忽略、源字段和决策不可变、拒绝建议不再推荐。
+- 新文档：`docs/BANK_STATEMENT_RECONCILIATION.md`。
+- 当前 PR #25 计划用于批次 D 后端对账功能；PostgreSQL 18 CI 尚未完成，当前不能合并。
+- 银行 CSV/Excel 解析 UI、银行 Open API、多币种、拆分/合并入账、设备心跳和在线状态仍待后续交付。
