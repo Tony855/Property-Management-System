@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import (
     OrgType, RoomStatus, PersonType, ContractStatus, MeterType,
-    CredentialStatus, AccessAction, InvoiceType, InvoiceStatus, PaymentMethod, WorkOrderPriority, WorkOrderStatus, VisitorStatus
+    CredentialStatus, AccessAction, InvoiceType, InvoiceStatus, PaymentMethod, WorkOrderPriority, WorkOrderStatus, VisitorStatus, ParkingSpaceStatus, ParkingPermitStatus, ParkingSessionStatus
 )
 
 
@@ -395,6 +395,114 @@ class VisitorPassEventOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
     visitor_pass_id: str
+    actor_user_id: str
+    event_type: str
+    note: Optional[str] = None
+    created_at: datetime
+
+
+# ---------------- Parking management ----------------
+class ParkingSpaceCreate(BaseModel):
+    organization_id: str
+    space_code: str = Field(min_length=1, max_length=40)
+    location: Optional[str] = Field(default=None, max_length=160)
+    hourly_rate_usd: float = Field(default=0, ge=0)
+
+
+class ParkingSpaceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    organization_id: str
+    space_code: str
+    location: Optional[str] = None
+    hourly_rate_usd: float
+    status: ParkingSpaceStatus
+    created_at: datetime
+
+
+class VehicleCreate(BaseModel):
+    organization_id: str
+    person_id: Optional[str] = None
+    plate_number: str = Field(min_length=2, max_length=32)
+    vehicle_type: str = Field(default="CAR", pattern="^(CAR|MOTORCYCLE|TRUCK|OTHER)$")
+    make_model: Optional[str] = Field(default=None, max_length=120)
+    color: Optional[str] = Field(default=None, max_length=40)
+
+
+class VehicleOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    organization_id: str
+    person_id: Optional[str] = None
+    plate_number: str
+    vehicle_type: str
+    make_model: Optional[str] = None
+    color: Optional[str] = None
+    is_active: bool
+    created_at: datetime
+
+
+class ParkingPermitCreate(BaseModel):
+    vehicle_id: str
+    space_id: Optional[str] = None
+    valid_from: datetime
+    valid_to: Optional[datetime] = None
+
+
+class ParkingPermitOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    organization_id: str
+    vehicle_id: str
+    space_id: Optional[str] = None
+    valid_from: datetime
+    valid_to: Optional[datetime] = None
+    status: ParkingPermitStatus
+    created_by: str
+    revoked_by: Optional[str] = None
+    revoked_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class ParkingEntryCreate(BaseModel):
+    vehicle_id: str
+    space_id: str
+
+
+class ParkingAction(BaseModel):
+    note: Optional[str] = Field(default=None, max_length=1000)
+
+
+class ParkingSessionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    organization_id: str
+    vehicle_id: str
+    space_id: str
+    permit_id: str
+    invoice_id: Optional[str] = None
+    entry_at: datetime
+    exit_at: Optional[datetime] = None
+    hourly_rate_snapshot_usd: float
+    billable_hours: int
+    fee_amount_usd: float
+    status: ParkingSessionStatus
+    checked_in_by: str
+    checked_out_by: Optional[str] = None
+    created_at: datetime
+
+
+class ParkingSessionListOut(BaseModel):
+    items: List[ParkingSessionOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class ParkingSessionEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    session_id: str
     actor_user_id: str
     event_type: str
     note: Optional[str] = None
