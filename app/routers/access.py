@@ -54,7 +54,11 @@ def issue_credential(payload: schemas.AccessCredentialCreate, db: Session = Depe
             raise HTTPException(status_code=422, detail="人员与房间组织不匹配，且未建立有效企业宿舍关系")
     if payload.valid_from and payload.valid_to and payload.valid_to < payload.valid_from:
         raise HTTPException(status_code=422, detail="凭证有效期结束日期不能早于开始日期")
-    cred = models.AccessCredential(\n        person_id=payload.person_id, room_id=payload.room_id,\n        credential_hash=_credential_digest(payload.credential_code),\n        valid_from=payload.valid_from, valid_to=payload.valid_to,\n    )
+    cred = models.AccessCredential(
+        person_id=payload.person_id, room_id=payload.room_id,
+        credential_hash=_credential_digest(payload.credential_code),
+        valid_from=payload.valid_from, valid_to=payload.valid_to,
+    )
     db.add(cred)
     try:
         db.flush()
@@ -64,7 +68,9 @@ def issue_credential(payload: schemas.AccessCredentialCreate, db: Session = Depe
     _audit(db, context, "access.credential.issued", cred.id, room.id)
     db.commit()
     db.refresh(cred)
-    result = schemas.AccessCredentialOut.model_validate(cred).model_dump()\n    result["credential_code"] = payload.credential_code\n    return result
+    result = schemas.AccessCredentialOut.model_validate(cred).model_dump()
+    result["credential_code"] = payload.credential_code
+    return result
 
 
 @router.get("/credentials", response_model=list[schemas.AccessCredentialOut])
