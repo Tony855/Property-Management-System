@@ -466,6 +466,8 @@ def list_import_suggestions(import_id: str,
                             context: TenantContext = Depends(get_tenant_context)):
     statement = _get_import(db, import_id)
     require_organization_access(db, context, statement.organization_id)
+    if not line_ids:
+        raise HTTPException(status_code=422, detail="必须指定当前页的流水 ID")
     if len(line_ids) > 100:
         raise HTTPException(status_code=422, detail="一次最多查询 100 条流水的匹配建议")
     query = db.query(
