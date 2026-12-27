@@ -82,3 +82,18 @@
 .issued-key-panel button{justify-self:start}
 @media(max-width:1000px){.device-register-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.device-register-form{grid-template-columns:1fr}.device-actions{min-width:150px}}
+
+
+/* Property asset management */
+.property-forms-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.property-forms-grid .panel{min-width:0}
+.property-form{display:grid;gap:11px}
+.property-form label,.property-filters label{display:grid;gap:6px;font-size:11px;font-weight:600;color:#486581}
+.property-form input,.property-form select,.property-filters select{min-width:0;border:1px solid #d9e2ec;border-radius:8px;background:#fff;padding:10px 11px;font-size:11px;color:#334e68}
+.property-inline-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.property-filters{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;max-width:640px}
+.property-assets-table{min-width:760px}
+.property-assets-table td small{display:block;color:#829ab1;font-size:10px;margin-top:4px}
+.empty-cell{text-align:center;color:#829ab1;padding:24px!important}
+@media(max-width:900px){.property-forms-grid{grid-template-columns:1fr}}
+@media(max-width:640px){.property-inline-fields,.property-filters{grid-template-columns:1fr}}
