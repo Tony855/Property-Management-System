@@ -6,3 +6,8 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 .DS_Store
+
+# Web frontend
+web/node_modules/
+web/dist/
+web/.env.local

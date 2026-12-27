@@ -194,3 +194,41 @@
 4. 修复后完整重跑 PostgreSQL 18 全量测试，不接受只重跑新增测试。
 5. 保留审计不可变触发器和 FK RESTRICT 语义；不得通过删触发器、禁用约束或放宽外键来让 CI 通过。
 
+
+
+## 10. 执行台账更新（2026-12-27）
+
+### 10.1 台账 PR #21 已合并
+
+- PR #21：docs: record remaining EPMS audit and delivery ledger。
+- 合并 commit：`d4bbf15289b351b331ced5905628b79a6b35521f`。
+- CI run `52071624157` success。
+- 台账现已进入 main，作为后续批量执行依据。
+
+### 10.2 批次 A / PR #20 已修复并合并
+
+- PR #20 修复 HEAD：`41abfeb32d2cc56a214a52f27ce1b98ef24eae65`。
+- 根因：测试 teardown 删除不可变 `platform_audit_logs`，并在未清理关联订阅时删除租户，造成外键/重复 fixture 连锁错误。
+- 修复：只删除本测试创建的订阅和租户；保留不可变审计行；清理失败执行 rollback；没有删除审计记录、禁用触发器或放宽外键。
+- Push CI run `52071911129` success；PR CI run `52071914893` success；PostgreSQL 18 版本验证、双 migration 和全量 pytest 均通过。
+- PR #20 合并 commit / 当前 main 基线（该批完成时）：`0c11a5d67e3644ea859d96fa9d8eeb2f58eed56c`。
+- PR #20 已关闭且 merged=true；平台超级管理员控制平面 API 已进入 main。此项仅为后端 API，不代表 Web 控制台已经完成。
+
+### 10.3 批次 B / PR #22 Web 前端基础开发中
+
+- PR #22：`feat(web): add EPMS platform console and tenant workspace shell`。
+- 分支：`feature/web-platform-console-base`。
+- 当前 HEAD：`445e7fdc12e3db086ab159484b0908e934925943`。
+- 新增 `web/` React 18 + TypeScript + Vite 前端；平台身份和租户身份分别调用 `/auth/platform-token`、`/auth/token`；token 只保存在内存，按 expires_in 自动清除；平台/租户受保护路由分开。
+- 页面：平台总览、租户目录/筛选、租户详情、暂停/恢复原因确认、最近审计记录、租户工作区基础壳。
+- 新增 `.github/workflows/web-ci.yml`，执行依赖安装、TypeScript 类型检查、Vitest 单测和生产构建。
+- Web CI push run `52072532344` success（typecheck、unit tests、production build 全部成功）。
+- PR Web CI run `52072663467` 正在执行/待最终完成确认；PR backend CI run `52072663443` 与 push backend CI run `52072660562` 正在执行/待最终完成确认。
+- PR #22 尚未合并；必须等同一最新 HEAD 的所有必要检查通过、确认 review/threads、mergeable 后再合并。
+
+### 10.4 当前执行基线
+
+- main 最新已确认 merge SHA：`0c11a5d67e3644ea859d96fa9d8eeb2f58eed56c`。
+- 已合并产品批次：PR #1、#3–#20；PR #21 是台账文档，PR #22 是 Web 前端基础开发。
+- 下一步：完成 PR #22 验证并合并；然后启动批次 C 公司宿舍/员工住宿领域模型与生命周期，严格实施床位并发唯一占用、入住/调宿/退宿审计和员工离职联动。
+- 生产部署、scheduler 主机启用、TLS、异机备份恢复仍未获得真实环境验收证据，不得标记为完成。

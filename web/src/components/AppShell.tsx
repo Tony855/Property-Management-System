@@ -1,0 +1,27 @@
+import { Building2, LayoutDashboard, LogOut, ShieldCheck } from "lucide-react";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
+
+export function AppShell({ kind }: { kind: "platform" | "tenant" }) {
+  const { session, logout } = useAuth();
+  const navigate = useNavigate();
+  const isPlatform = kind === "platform";
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <div className="brand"><span className="brand-mark">E</span><span>EPMS<small>管理平台</small></span></div>
+      <div className="nav-caption">{isPlatform ? "平台控制平面" : "租户业务工作区"}</div>
+      <nav>{isPlatform ? <>
+        <NavLink to="/platform"><LayoutDashboard size={17}/>平台总览</NavLink>
+        <NavLink to="/platform/tenants"><Building2 size={17}/>租户管理</NavLink>
+      </> : <NavLink to="/tenant"><Building2 size={17}/>工作区首页</NavLink>}</nav>
+      <div className="sidebar-bottom"><ShieldCheck size={16}/>身份与租户隔离</div>
+    </aside>
+    <main className="main-area">
+      <header className="topbar">
+        <div><span className="eyebrow">{isPlatform ? "PLATFORM ADMINISTRATION" : "TENANT WORKSPACE"}</span><strong>{isPlatform ? "平台管理" : (session?.kind === "tenant" ? session.tenantSlug : "租户工作区")}</strong></div>
+        <div className="user-area"><span>{session?.kind === "tenant" ? session.role : "平台身份"}</span><button className="button button-ghost" onClick={() => { logout(); navigate("/login"); }}><LogOut size={16}/>退出</button></div>
+      </header>
+      <section className="page-content"><Outlet/></section>
+    </main>
+  </div>;
+}
