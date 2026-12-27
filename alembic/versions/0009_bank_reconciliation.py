@@ -18,6 +18,10 @@ def upgrade():
         "ix_payments_bank_reference", "payments", ["bank_reference"],
         postgresql_where=sa.text("bank_reference IS NOT NULL"),
     )
+    op.create_check_constraint(
+        "ck_payment_bank_reference_method", "payments",
+        "(method::text = 'BANK_TRANSFER' AND bank_reference IS NOT NULL AND length(trim(bank_reference)) > 0) OR (method::text <> 'BANK_TRANSFER' AND bank_reference IS NULL)",
+    )
     op.create_index("ix_payments_amount_paid_at", "payments", ["amount_usd", "paid_at"])
     op.create_table(
         "bank_statement_imports",
@@ -147,6 +151,7 @@ def upgrade():
 
 
 def downgrade():
+    op.drop_constraint("ck_payment_bank_reference_method", "payments", type_="check")
     op.drop_index("ix_payments_bank_reference", table_name="payments")
     op.drop_column("payments", "bank_reference")
     op.drop_index("ix_payments_amount_paid_at", table_name="payments")
