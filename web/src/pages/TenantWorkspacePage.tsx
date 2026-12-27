@@ -1,4 +1,4 @@
-import { ArrowRight, ClipboardList, Cpu, Home, Users, Wallet, Wifi } from "lucide-react";
+import { ArrowRight, ClipboardList, Cpu, DoorOpen, Home, Users, Wallet, Wifi } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 
@@ -10,6 +10,7 @@ export function TenantWorkspacePage() {
     <div className="content-grid">
       <article className="panel workspace-card"><Home size={22}/><h2>物业资产</h2><p>组织、物业项目、楼栋和房间/单元档案。</p><Link to="/tenant/property-assets" className="table-link">管理物业资产 <span>→</span></Link></article>
       <article className="panel workspace-card"><Users size={22}/><h2>组织与人员</h2><p>企业、部门、员工、业主和住户。</p><span className="muted">按租户和组织范围授权。</span><Link to="/tenant/people-contracts" className="table-link">管理住户与租赁合同 <span>→</span></Link><Link to="/tenant/dormitory" className="table-link">管理员工住宿 <span>→</span></Link><Link to="/tenant/finance-reconciliation" className="table-link">银行流水对账 <span>→</span></Link></article>
+      <article className="panel workspace-card"><DoorOpen size={22}/><h2>门禁管理</h2><p>门禁凭证签发/撤销和通行日志。</p><Link to="/tenant/access-control" className="table-link">管理门禁凭证 <span>→</span></Link></article>
       <article className="panel workspace-card"><Wallet size={22}/><h2>财务收款</h2><p>账单收款、支付冲正、审计调整和人数计费。</p><Link to="/tenant/finance-operations" className="table-link">进入财务管理 <span>→</span></Link></article>
       <article className="panel workspace-card"><Wifi size={22}/><h2>水电与宽带</h2><p>水电读数计费、宽带套餐、订阅和预付续费。</p><Link to="/tenant/utilities-broadband" className="table-link">管理水电与宽带 <span>→</span></Link></article>
       <article className="panel workspace-card"><Cpu size={22}/><h2>设备管理</h2><p>设备登记、密钥轮换/撤销、心跳和在线状态。</p><Link to="/tenant/devices" className="table-link">管理设备 <span>→</span></Link></article>

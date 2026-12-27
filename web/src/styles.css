@@ -146,3 +146,27 @@
 .finance-history div{padding-top:7px;border-top:1px solid #e4eaf1;line-height:1.6}
 @media(max-width:900px){.finance-forms-grid{grid-template-columns:1fr}}
 @media(max-width:640px){.finance-filters{flex-direction:column}}
+
+
+/* Access credentials and entry logs */
+.access-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.access-form label,.access-filters label{display:grid;gap:6px;font-size:11px;font-weight:600;color:#486581}
+.access-form input,.access-form select,.access-filters select{min-width:0;border:1px solid #d9e2ec;border-radius:8px;background:#fff;padding:10px 11px;font-size:11px;color:#334e68}
+.access-form small{grid-column:1/-1;font-size:10px;line-height:1.6;color:#829ab1}
+.access-code-input{display:flex;gap:8px;min-width:0}
+.access-code-input input{flex:1}
+.access-inline-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.access-filters{display:flex;gap:12px;margin-bottom:14px}
+.access-filters label{min-width:180px}
+.access-table{min-width:850px}
+.access-table td code{font-size:10px;overflow-wrap:anywhere}
+.text-button{border:0;background:none;color:#175cd3;font-size:10px;cursor:pointer;padding:4px}
+.access-result{display:inline-flex;border-radius:99px;padding:4px 8px;font-size:10px;font-weight:700}
+.access-result.granted{background:#ecfdf3;color:#027a48}
+.access-result.denied{background:#fef3f2;color:#b42318}
+.issued-access-code{display:grid;gap:10px;border:1px solid #fdb022}
+.issued-access-code>div{display:flex;align-items:center;gap:8px;color:#93370d}
+.issued-access-code code{display:block;padding:12px;border-radius:8px;background:#fff8eb;overflow-wrap:anywhere;color:#7a2e0e}
+.issued-access-code p{margin:0;font-size:11px;line-height:1.6;color:#7a2e0e}
+.issued-access-code button{justify-self:start}
+@media(max-width:760px){.access-form{grid-template-columns:1fr}.access-form small{grid-column:auto}.access-inline-fields{grid-template-columns:1fr}.access-filters{flex-direction:column}}

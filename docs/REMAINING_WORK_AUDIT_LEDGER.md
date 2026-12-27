@@ -493,3 +493,23 @@
 - 宽带支付仍按全额支付激活订阅；宽带退款/手工调整继续禁用，因为后端尚未实现服务权益冲回。
 - 后端继续校验金额、余额、唯一交易哈希、银行参考号、组织访问和不可变审计日志；本批无 schema migration。
 - 前端/后端 CI 尚待完成。
+
+
+## 30. 批次 G 财务收款与账单 Web 完成（PR #32）
+
+- PR #32 已合并：`feat(web): add tenant finance collection and audit operations`。
+- 最终 HEAD：`fa8a1d5b148aff2dd24d6f505f65b74706b84426`。
+- 合并 commit / main HEAD：`a25c911b8ea2c26756547cdeef66dc7672c0b2d5`。
+- Web Push/PR CI run `52090996172`、`52091010024` success；Backend Push/PR CI run `52090996071`、`52091010065` success。
+- 前端 TypeScript、Vitest、production build 通过；PostgreSQL 18 全量测试两次均为 159 passed，2275 warnings。
+- 支持账单筛选、现金/银行转账/USDT 收款、部分支付、支付历史、支付冲正、CREDIT/DEBIT 审计调整、公司/宿舍人数账单。
+- 宽带退款和人工调整按后端限制禁用；宽带权益不因生成账单提前延长。
+- 无 schema migration。
+
+## 31. 批次 G 门禁凭证与通行日志 Web（PR #33 开发中）
+
+- 分支：`feature/web-access-control`，基线 main `a25c911b8ea2c26756547cdeef66dc7672c0b2d5`。
+- 新增门禁凭证签发/撤销、随机凭证码生成、默认掩码显示、人员/房间筛选和最近通行日志。
+- 不在 Web 端调用设备开门或模拟通行；真实门禁设备仍须使用独立设备认证头访问 `/access/attempt`。
+- 后端继续验证人员与房间组织范围、ACTIVE 员工与有效企业宿舍关联、凭证日期、撤销和审计。
+- 本批无 schema migration；CI 待验证。
