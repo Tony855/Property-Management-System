@@ -201,7 +201,7 @@ class PaymentCreate(BaseModel):
     amount_usd: float
     method: PaymentMethod
     usdt_tx_hash: Optional[str] = None
-    bank_reference: Optional[str] = None
+    bank_reference: Optional[str] = Field(default=None, max_length=160)
     received_by: Optional[str] = None
     note: Optional[str] = None
 
