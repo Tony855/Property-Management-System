@@ -242,6 +242,11 @@ def suggest_bank_statement_matches(import_id: str,
             invoice = db.get(models.Invoice, payment.invoice_id)
             if invoice is None or _invoice_organization_id(db, invoice) != statement.organization_id:
                 continue
+            reversed_amount = db.query(func.coalesce(func.sum(models.PaymentReversal.amount_usd), 0)).filter(
+                models.PaymentReversal.payment_id == payment.id
+            ).scalar()
+            if Decimal(str(reversed_amount or 0)) >= Decimal(str(payment.amount_usd)):
+                continue
             already_matched = db.query(models.BankStatementLine.id).filter(
                 models.BankStatementLine.matched_payment_id == payment.id
             ).first()
