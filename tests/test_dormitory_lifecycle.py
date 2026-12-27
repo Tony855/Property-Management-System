@@ -220,3 +220,33 @@ def test_stay_request_and_assignment_reads_do_not_leak_ungranted_company_people(
             tenant_db.commit()
         finally:
             tenant_db_generator.close()
+
+
+def test_atomic_employee_onboarding_rolls_back_orphan_person_on_conflict(client):
+    suffix = uuid.uuid4().hex[:8]
+    company_id = _create_org(client, f"Onboarding Company {suffix}", "company")
+    department = client.post("/dormitory/departments", json={
+        "organization_id": company_id, "code": f"ONB-{suffix}", "name": "People Operations",
+    })
+    assert department.status_code == 201, department.text
+
+    payload = {
+        "name": f"New Employee {suffix}", "phone": f"+855{suffix}",
+        "organization_id": company_id, "department_id": department.json()["id"],
+        "employee_no": f"ONB-{suffix}", "hired_on": "2026-12-01",
+    }
+    created = client.post("/dormitory/employees/onboard", json=payload)
+    assert created.status_code == 201, created.text
+    assert created.json()["employment_status"] == "ACTIVE"
+
+    duplicate = client.post("/dormitory/employees/onboard", json={
+        **payload, "name": f"Orphan Candidate {suffix}", "phone": f"+856{suffix}",
+    })
+    assert duplicate.status_code == 409
+
+    employees = client.get("/dormitory/employees", params={"organization_id": company_id})
+    people = client.get("/persons", params={"organization_id": company_id})
+    assert employees.status_code == 200
+    assert people.status_code == 200
+    assert len(employees.json()) == 1
+    assert len(people.json()) == 1
