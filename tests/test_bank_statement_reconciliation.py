@@ -204,6 +204,10 @@ def test_statement_source_fields_and_match_decisions_are_immutable(client):
             db.execute(text("UPDATE bank_statement_match_decisions SET reason = 'tampered' WHERE line_id = :id"), {"id": line_id})
             db.commit()
         db.rollback()
+        with pytest.raises(DBAPIError):
+            db.execute(text("UPDATE bank_statement_lines SET matched_payment_id = NULL, reconciliation_status = 'UNMATCHED', matched_by = NULL, matched_at = NULL WHERE id = :id"), {"id": line_id})
+            db.commit()
+        db.rollback()
     finally:
         generator.close()
 
