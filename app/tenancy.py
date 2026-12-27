@@ -161,6 +161,8 @@ def enforce_tenant_role(context: TenantContext, method: str, path: str) -> None:
         path.startswith("/payments")
         or path.startswith("/invoices")
         or path.startswith("/headcount-billing")
+        or path.startswith("/finance/bank-statements")
+        or path.startswith("/finance/bank-statement-lines")
         or (path.startswith("/broadband/subscriptions") and method not in {"GET", "HEAD", "OPTIONS"})
         or path.startswith("/access/credentials")
     )
