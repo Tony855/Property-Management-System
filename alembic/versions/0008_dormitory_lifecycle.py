@@ -86,6 +86,7 @@ def upgrade():
         sa.Column("employee_profile_id", sa.String(32), sa.ForeignKey("employee_profiles.id", ondelete="RESTRICT"), nullable=False),
         sa.Column("stay_request_id", sa.String(32), sa.ForeignKey("dormitory_stay_requests.id", ondelete="RESTRICT"), nullable=True),
         sa.Column("start_date", sa.Date(), nullable=False),
+        sa.Column("expected_end_date", sa.Date(), nullable=True),
         sa.Column("end_date", sa.Date(), nullable=True),
         sa.Column("status", sa.String(16), nullable=False, server_default="ACTIVE"),
         sa.Column("assigned_by", sa.String(36), nullable=False),
