@@ -45,3 +45,17 @@ EPMS 是面向物业运营方、企业客户和资产管理组织的综合物业
 ## 仓库与数据安全
 
 所有开发只在独立仓库 `Tony855/Property-Management-System` 进行。历史仓库仅可作参考，不作为运行依赖或数据源。数据库结构通过 Alembic 管理；任何历史数据迁移或旧数据文件清理都必须先备份、核验并经过明确批准。
+
+## Web 管理端
+
+Web 管理端位于 `web/`，使用 React 18、TypeScript、Vite 和 React Router。
+
+本地启动：
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+默认开发地址为 http://localhost:3000；开发代理将 `/api` 转发到本地 FastAPI 的 8000 端口。构建与验证执行 `npm run typecheck`、`npm test`、`npm run build`。平台控制台依赖平台超级管理员 API；租户业务页面将在后续批次逐项交付。
