@@ -414,3 +414,22 @@
 - 仅 TENANT_OWNER / TENANT_ADMIN 显示管理入口，后端仍执行权限检查。
 - 审计发现并修复一个边界：未来时间戳的 last_seen 不应被判断为在线；新增回归测试。
 - 当前分支尚待前端 typecheck/Vitest/build 与 PostgreSQL 18 全量测试通过；未合并。
+
+
+## 22. 批次 E 设备管理 Web 页面完成（PR #28）
+
+- PR #28 已合并：`feat(web): add tenant device registry and credential management`。
+- 最终 HEAD：`28384c2352ec45590c76485ce6a8eb9d0e08bf30`。
+- 合并 commit / main HEAD：`a1a5faec970b6686d595c67a12af7590d1285ea5`。
+- Web Push/PR CI run `52088221601`、`52088227423` success；Backend Push/PR CI run `52088221703`、`52088227438` success。
+- 前端 TypeScript、Vitest、production build 通过；PostgreSQL 18 全量测试：159 passed，2275 warnings。
+- 设备页面支持登记、一次性密钥显示/复制、心跳状态、固件版本、心跳计数、启停、永久解绑、轮换和撤销；STAFF 无页面管理权限。
+- 修复未来时间戳 last_seen 在线判定，增加回归测试。
+- 生产环境 TLS、真实设备联调、密钥安全存储验证尚未完成。
+
+## 23. 批次 F 物业资产 Web 基础（PR #29 开发中）
+
+- 分支：`feature/web-property-assets`，基线 main `a1a5faec970b6686d595c67a12af7590d1285ea5`。
+- 新增租户端物业资产页面：组织/项目创建、楼栋创建、房间/单元创建，资产列表和组织/楼栋筛选。
+- 后端沿用既有 organizations/buildings/rooms API，按组织授权与套餐配额执行；本批不修改数据库 schema。
+- 需要完成前端测试、TypeScript、Vitest、生产构建和 PostgreSQL 18 全量 CI；验证通过后再合并。
