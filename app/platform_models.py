@@ -117,7 +117,7 @@ class PlatformDevice(PlatformBase):
         CheckConstraint("status IN ('ACTIVE', 'INACTIVE', 'UNBOUND')", name="ck_platform_devices_status"),
         CheckConstraint("api_key_version >= 0", name="ck_platform_devices_key_version"),
         CheckConstraint("heartbeat_count >= 0", name="ck_platform_devices_heartbeat_count"),
-        CheckConstraint("api_key_hash IS NULL OR (length(api_key_hash) = 64 AND api_key_hash !~ '[^0-9a-f]' AND api_key_version > 0 AND key_rotated_at IS NOT NULL)", name="ck_platform_devices_key_hash"),
+        CheckConstraint("api_key_hash IS NULL OR (length(api_key_hash) = 64 AND api_key_hash !~ '[^0-9a-f]' AND api_key_version > 0 AND key_rotated_at IS NOT NULL AND key_revoked_at IS NULL)", name="ck_platform_devices_key_hash"),
         Index("ix_platform_devices_tenant_status", "tenant_id", "status"),
         Index("uq_platform_devices_api_key_hash", "api_key_hash", unique=True,
               postgresql_where=text("api_key_hash IS NOT NULL")),
@@ -134,6 +134,7 @@ class PlatformDevice(PlatformBase):
     api_key_hash = Column(String(64), nullable=True)
     api_key_version = Column(Integer, nullable=False, default=0)
     key_rotated_at = Column(DateTime(timezone=True), nullable=True)
+    key_revoked_at = Column(DateTime(timezone=True), nullable=True)
     firmware_version = Column(String(64), nullable=True)
     heartbeat_count = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
