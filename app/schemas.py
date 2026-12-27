@@ -380,6 +380,13 @@ class VisitorPassOut(BaseModel):
     updated_at: datetime
 
 
+class VisitorPassListOut(BaseModel):
+    items: List[VisitorPassOut]
+    total: int
+    limit: int
+    offset: int
+
+
 class VisitorAction(BaseModel):
     note: Optional[str] = Field(default=None, max_length=1000)
 
