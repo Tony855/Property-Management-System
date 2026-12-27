@@ -214,6 +214,8 @@ def register_payment(db: Session, invoice: models.Invoice, amount_usd: Decimal,
         raise ValueError("账单已结清或已作废,无法继续支付")
     if method == models.PaymentMethod.USDT and not usdt_tx_hash:
         raise ValueError("USDT 支付必须提供链上交易哈希 usdt_tx_hash")
+    if method != models.PaymentMethod.USDT and usdt_tx_hash:
+        raise ValueError("只有 USDT 支付可以填写 usdt_tx_hash")
     if method == models.PaymentMethod.BANK_TRANSFER and not (bank_reference and bank_reference.strip()):
         raise ValueError("银行转账必须提供银行流水参考号")
     if method != models.PaymentMethod.BANK_TRANSFER and bank_reference:
