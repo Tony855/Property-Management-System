@@ -98,6 +98,8 @@ def upgrade():
             END IF;
             IF OLD.matched_payment_id IS NOT NULL
                AND (NEW.matched_payment_id IS DISTINCT FROM OLD.matched_payment_id
+                    OR NEW.matched_by IS DISTINCT FROM OLD.matched_by
+                    OR NEW.matched_at IS DISTINCT FROM OLD.matched_at
                     OR NEW.reconciliation_status <> 'MATCHED') THEN
                 RAISE EXCEPTION 'confirmed bank statement matches cannot be cleared or replaced';
             END IF;
