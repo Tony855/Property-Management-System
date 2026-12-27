@@ -1,7 +1,9 @@
 """Tenant device registry and subscription quota enforcement."""
+import hashlib
 import re
+import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -53,6 +55,18 @@ def _device_payload(device: PlatformDevice):
         "properties": device.properties,
         "activated_at": device.activated_at,
         "last_seen_at": device.last_seen_at,
+        "is_online": bool(
+            device.status == "ACTIVE" and device.last_seen_at is not None
+            and (datetime.now(timezone.utc) - (
+                device.last_seen_at.replace(tzinfo=timezone.utc)
+                if device.last_seen_at.tzinfo is None else device.last_seen_at
+            )) <= timedelta(minutes=5)
+        ),
+        "firmware_version": device.firmware_version,
+        "heartbeat_count": device.heartbeat_count,
+        "has_device_key": bool(device.api_key_hash),
+        "api_key_version": device.api_key_version,
+        "key_rotated_at": device.key_rotated_at,
         "created_at": device.created_at,
         "updated_at": device.updated_at,
     }
@@ -128,18 +142,21 @@ def register_device(payload: DeviceCreate,
             # identifier that has already been registered, even if unbound later.
             raise HTTPException(status_code=409, detail="设备标识已注册，不能通过重复登记转移设备归属")
         now = datetime.now(timezone.utc)
+        device_api_key = secrets.token_urlsafe(32)
         device = PlatformDevice(
             id=uuid.uuid4().hex, tenant_id=context.tenant_id,
             device_uid=device_uid, device_type=payload.device_type,
             name=payload.name.strip(), status="ACTIVE",
             properties=payload.properties, activated_at=now,
+            api_key_hash=hashlib.sha256(device_api_key.encode("utf-8")).hexdigest(),
+            api_key_version=1, key_rotated_at=now, heartbeat_count=0,
         )
         db.add(device)
         db.flush()
         _audit(db, context, device, "DEVICE_REGISTERED", None, "ACTIVE")
         db.commit()
         db.refresh(device)
-        return _device_payload(device)
+        return {**_device_payload(device), "device_api_key": device_api_key}
     except HTTPException:
         db.rollback()
         raise
@@ -178,6 +195,9 @@ def _transition_device(device_id: str, target: str, action: str,
             if previous == "UNBOUND":
                 raise HTTPException(status_code=409, detail="设备已经解绑")
         device.status = target
+        if target == "UNBOUND":
+            # Terminal unbind immediately revokes the device credential.
+            device.api_key_hash = None
         _audit(db, context, device, action, previous, target)
         db.commit()
         db.refresh(device)
@@ -208,3 +228,35 @@ def unbind_device(device_id: str, context: TenantContext = Depends(get_tenant_co
     # Unbinding is terminal in this batch. The globally unique device identity
     # remains reserved to this tenant; verified transfer is a separate workflow.
     return _transition_device(device_id, "UNBOUND", "DEVICE_UNBOUND", context, db)
+
+
+@router.post("/{device_id}/rotate-key")
+def rotate_device_key(device_id: str,
+                      context: TenantContext = Depends(get_tenant_context),
+                      db: Session = Depends(get_db)):
+    require_device_admin(context)
+    try:
+        device = db.query(PlatformDevice).filter(
+            PlatformDevice.id == device_id,
+            PlatformDevice.tenant_id == context.tenant_id,
+        ).with_for_update().one_or_none()
+        if device is None:
+            raise HTTPException(status_code=404, detail="设备不存在")
+        if device.status == "UNBOUND":
+            raise HTTPException(status_code=409, detail="已解绑设备不能轮换密钥")
+        device_api_key = secrets.token_urlsafe(32)
+        previous_version = device.api_key_version or 0
+        device.api_key_hash = hashlib.sha256(device_api_key.encode("utf-8")).hexdigest()
+        device.api_key_version = previous_version + 1
+        device.key_rotated_at = datetime.now(timezone.utc)
+        _audit(db, context, device, "DEVICE_KEY_ROTATED",
+               f"v{previous_version}", f"v{device.api_key_version}")
+        db.commit()
+        db.refresh(device)
+        return {**_device_payload(device), "device_api_key": device_api_key}
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="设备密钥轮换发生并发冲突") from exc
