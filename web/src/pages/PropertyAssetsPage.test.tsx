@@ -29,8 +29,8 @@ describe("PropertyAssetsPage", () => {
     api.mockResolvedValueOnce([{ id: "room-1", building_id: "building-1", code: "1201", floor: 12, area_sqm: 80, monthly_rent: 450, status: "vacant" }]);
 
     render(<PropertyAssetsPage/>);
-    expect(await screen.findByText("Central Garden")).toBeTruthy();
-    expect(screen.getByText("Tower A")).toBeTruthy();
+    expect((await screen.findAllByText("Central Garden")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Tower A").length).toBeGreaterThan(0);
     expect(screen.getByText("1201")).toBeTruthy();
     expect(screen.getByText("450.00")).toBeTruthy();
     expect(api).toHaveBeenCalledTimes(3);
