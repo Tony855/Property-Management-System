@@ -13,6 +13,10 @@ type StayRequest = { id: string; employee_profile_id: string; requested_start_da
 type Assignment = { id: string; bed_id: string; bed_code: string; employee_profile_id: string; start_date: string; expected_end_date?: string | null; end_date?: string | null; status: string };
 
 function messageOf(error: unknown) { return error instanceof Error ? error.message : "操作失败，请检查服务状态"; }
+function localToday() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
 
 export function DormitoryManagementPage() {
   const { session } = useAuth();
@@ -38,7 +42,7 @@ export function DormitoryManagementPage() {
   const [employeePhone, setEmployeePhone] = useState("");
   const [employeeNo, setEmployeeNo] = useState("");
   const [employeeDepartment, setEmployeeDepartment] = useState("");
-  const [hiredOn, setHiredOn] = useState("2026-12-27");
+  const [hiredOn, setHiredOn] = useState(localToday());
   const [bedRoomId, setBedRoomId] = useState("");
   const [bedCode, setBedCode] = useState("");
   const [requestEmployee, setRequestEmployee] = useState("");
@@ -48,7 +52,7 @@ export function DormitoryManagementPage() {
   const [selectedBeds, setSelectedBeds] = useState<Record<string, string>>({});
   const [operationReason, setOperationReason] = useState("经核实后办理");
   const [moveBed, setMoveBed] = useState("");
-  const [moveDate, setMoveDate] = useState("2026-12-28");
+  const [moveDate, setMoveDate] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 1); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); });
   const [checkoutDate, setCheckoutDate] = useState("2026-12-27");
   const [offboardDate, setOffboardDate] = useState("2026-12-27");
 
@@ -96,13 +100,14 @@ export function DormitoryManagementPage() {
     loadDomain().catch(e => setError(messageOf(e)));
   }, [loadDomain, companyId, dormitoryId]);
 
-  async function perform(key: string, action: () => Promise<unknown>, success: string, reload = true) {
+  async function perform(key: string, action: () => Promise<unknown>, success: string, reload = true): Promise<boolean> {
     setBusy(key); setError(""); setNotice("");
     try {
       await action();
       setNotice(success);
       if (reload) await loadDomain();
-    } catch (e) { setError(messageOf(e)); }
+      return true;
+    } catch (e) { setError(messageOf(e)); return false; }
     finally { setBusy(""); }
   }
 
@@ -116,14 +121,9 @@ export function DormitoryManagementPage() {
 
   async function submitEmployee(event: FormEvent) {
     event.preventDefault();
-    await perform("employee", async () => {
-      const person = await apiRequest<{ id: string }>("/persons", token, {
-        method: "POST", body: JSON.stringify({ name: employeeName, phone: employeePhone || null, person_type: "employee", organization_id: companyId }),
-      });
-      await apiRequest("/dormitory/employees", token, {
-        method: "POST", body: JSON.stringify({ person_id: person.id, organization_id: companyId, department_id: employeeDepartment || null, employee_no: employeeNo, hired_on: hiredOn }),
-      });
-    }, "员工档案已创建");
+    await perform("employee", () => apiRequest("/dormitory/employees/onboard", token, {
+      method: "POST", body: JSON.stringify({ name: employeeName, phone: employeePhone || null, organization_id: companyId, department_id: employeeDepartment || null, employee_no: employeeNo, hired_on: hiredOn }),
+    }), "员工档案已创建");
     setEmployeeName(""); setEmployeePhone(""); setEmployeeNo("");
   }
 
@@ -175,11 +175,15 @@ export function DormitoryManagementPage() {
     }), "退宿已完成");
   }
 
-  async function offboard(employee: Employee) {
-    if (employee.employment_status === "LEFT") return;
-    await perform(`offboard-${employee.id}`, () => apiRequest(`/dormitory/employees/${employee.id}/offboard`, token, {
+  async function offboard(employee: Employee): Promise<boolean> {
+    if (employee.employment_status === "LEFT") return false;
+    return perform("offboard-" + employee.id, () => apiRequest("/dormitory/employees/" + employee.id + "/offboard", token, {
       method: "POST", body: JSON.stringify({ left_on: offboardDate, reason: operationReason }),
     }), "员工离职、住宿结束及门禁撤权已完成");
+  }
+
+  async function confirmOffboard() {
+    if (offboardCandidate && await offboard(offboardCandidate)) setOffboardCandidate(null);
   }
 
   async function changeBedStatus(bed: Bed, status: string) {
@@ -206,7 +210,7 @@ export function DormitoryManagementPage() {
       </section>
       <section className="panel"><div className="panel-heading"><div><h2><Users size={17}/>员工档案</h2><p>创建人员主体并关联企业员工编号</p></div><strong>{employees.length}</strong></div>
         <form className="compact-form" onSubmit={submitEmployee}><input required placeholder="员工姓名" value={employeeName} onChange={e => setEmployeeName(e.target.value)}/><input placeholder="联系电话" value={employeePhone} onChange={e => setEmployeePhone(e.target.value)}/><input required placeholder="员工编号" value={employeeNo} onChange={e => setEmployeeNo(e.target.value)}/><select value={employeeDepartment} onChange={e => setEmployeeDepartment(e.target.value)}><option value="">选择部门（可选）</option>{departments.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select><label className="inline-field">入职日期<input type="date" required value={hiredOn} onChange={e => setHiredOn(e.target.value)}/></label><button className="button button-primary" disabled={!companyId || !!busy}>创建员工档案</button></form>
-        <div className="table-scroll"><table><thead><tr><th>员工</th><th>员工编号</th><th>部门</th><th>状态</th><th>离职</th></tr></thead><tbody>{employees.map(x => <tr key={x.id}><td>{x.name}<small className="table-sub">{x.phone || "无电话"}</small></td><td>{x.employee_no}</td><td>{x.department_name || "—"}</td><td>{x.employment_status}</td><td><button className="button button-danger button-small" disabled={x.employment_status === "LEFT" || !!busy} onClick={() => void offboard(x)}>办理离职</button></td></tr>)}</tbody></table></div>
+        <div className="table-scroll"><table><thead><tr><th>员工</th><th>员工编号</th><th>部门</th><th>状态</th><th>离职</th></tr></thead><tbody>{employees.map(x => <tr key={x.id}><td>{x.name}<small className="table-sub">{x.phone || "无电话"}</small></td><td>{x.employee_no}</td><td>{x.department_name || "—"}</td><td>{x.employment_status}</td><td><button className="button button-danger button-small" disabled={x.employment_status === "LEFT" || !!busy} onClick={() => setOffboardCandidate(x)}>办理离职</button></td></tr>)}</tbody></table></div>
       </section>
       <section className="panel"><div className="panel-heading"><div><h2><BedDouble size={17}/>床位资源</h2><p>按所选宿舍组织管理床位</p></div><strong>{beds.length}</strong></div>
         <form className="compact-form" onSubmit={submitBed}><select required value={bedRoomId} onChange={e => setBedRoomId(e.target.value)}><option value="">选择宿舍房间</option>{dormitoryRooms.map(room => { const building = dormitoryBuildings.find(x => x.id === room.building_id); return <option key={room.id} value={room.id}>{building?.name || "楼栋"} · {room.code}</option>; })}</select><input required placeholder="床位编号" value={bedCode} onChange={e => setBedCode(e.target.value)}/><button className="button button-primary" disabled={!dormitoryId || !!busy}>新增床位</button></form>
@@ -218,6 +222,7 @@ export function DormitoryManagementPage() {
         <div className="table-scroll"><table><thead><tr><th>员工</th><th>日期</th><th>状态</th><th>分配床位</th><th>操作</th></tr></thead><tbody>{requests.map(x => { const employee = employees.find(e => e.id === x.employee_profile_id); return <tr key={x.id}><td>{employee?.name || x.employee_profile_id}</td><td>{x.requested_start_date}</td><td>{x.status}</td><td>{x.status === "PENDING" ? <select value={selectedBeds[x.id] || ""} onChange={e => setSelectedBeds(v => ({...v,[x.id]:e.target.value}))}><option value="">选择空床位</option>{availableBeds.map(b => <option key={b.id} value={b.id}>{b.building_name} · {b.room_code} · {b.bed_code}</option>)}</select> : "—"}</td><td>{x.status === "PENDING" ? <div className="button-row"><button className="button button-primary button-small" disabled={!!busy} onClick={() => void approve(x)}>批准</button><button className="button button-ghost button-small" disabled={!!busy} onClick={() => void reject(x)}>拒绝</button></div> : "—"}</td></tr>; })}</tbody></table></div>
       </section>
     </div>
+    {offboardCandidate && <div className="confirm-panel"><h3>确认员工离职：{offboardCandidate.name}</h3><p>此操作会结束有效住宿、停用人员并撤销其有权限范围内的所有有效门禁凭证，同时写入审计记录。请确认日期和原因。</p><div className="assignment-tools"><label>离职日期<input type="date" value={offboardDate} onChange={e => setOffboardDate(e.target.value)}/></label><label>离职原因<input value={operationReason} onChange={e => setOperationReason(e.target.value)}/></label></div><div className="button-row"><button className="button button-ghost" onClick={() => setOffboardCandidate(null)}>取消</button><button className="button button-danger" disabled={!!busy || operationReason.trim().length < 3} onClick={() => void confirmOffboard()}>{busy ? "处理中…" : "确认离职并撤销权限"}</button></div></div>}
     <section className="panel"><div className="panel-heading"><div><h2>当前入住与历史分配</h2><p>调宿会保留原床位历史；退宿不会删除记录。</p></div><strong>{assignments.filter(x => x.status === "ACTIVE").length} 在住</strong></div>
       <div className="assignment-tools"><select value={moveBed} onChange={e => setMoveBed(e.target.value)}><option value="">调宿目标床位</option>{availableBeds.map(b => <option key={b.id} value={b.id}>{b.building_name} · {b.room_code} · {b.bed_code}</option>)}</select><label>调宿生效日<input type="date" value={moveDate} onChange={e => setMoveDate(e.target.value)}/></label><label>退宿日期<input type="date" value={checkoutDate} onChange={e => setCheckoutDate(e.target.value)}/></label><label>离职日期<input type="date" value={offboardDate} onChange={e => setOffboardDate(e.target.value)}/></label></div>
       <div className="table-scroll"><table><thead><tr><th>员工</th><th>床位</th><th>入住</th><th>预计退宿</th><th>实际退宿</th><th>状态</th><th>操作</th></tr></thead><tbody>{assignments.map(x => { const employee = employees.find(e => e.id === x.employee_profile_id); return <tr key={x.id}><td>{employee?.name || x.employee_profile_id}</td><td>{x.bed_code}</td><td>{x.start_date}</td><td>{x.expected_end_date || "—"}</td><td>{x.end_date || "—"}</td><td>{x.status}</td><td>{x.status === "ACTIVE" ? <div className="button-row"><button className="button button-secondary button-small" disabled={!!busy} onClick={() => void transfer(x)}>调宿</button><button className="button button-ghost button-small" disabled={!!busy} onClick={() => void checkout(x)}>退宿</button></div> : "—"}</td></tr>; })}</tbody></table></div>
