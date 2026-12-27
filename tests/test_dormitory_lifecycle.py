@@ -149,6 +149,9 @@ def test_employee_offboarding_ends_stay_and_revokes_access_credential(client):
     assert result.json()["employment_status"] == "LEFT"
     assert result.json()["ended_assignment_id"] == assigned.json()["id"]
     assert result.json()["access_credentials_revoked"] == 1
+    credentials = client.get("/access/credentials", params={"person_id": employee["person"]["id"]})
+    assert credentials.status_code == 200
+    assert credentials.json()[0]["status"] == "revoked"
 
     events = client.get(f"/dormitory/employees/{employee['profile']['id']}/events")
     assert events.status_code == 200
