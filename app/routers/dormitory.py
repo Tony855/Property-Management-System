@@ -463,7 +463,7 @@ def reject_stay_request(request_id: str, payload: StayReject,
     request.reviewed_by = context.user_id
     request.reviewed_at = datetime.now(timezone.utc)
     _event(db, employee.id, context.user_id, "REQUEST_REJECTED",
-           details={"request_id": request.id, "reason": payload.reason.strip()})
+           details={"request_id": request.id, "reason": _reason(payload.reason)})
     db.commit()
     return {"id": request.id, "status": request.status, "reviewed_by": request.reviewed_by}
 
@@ -534,9 +534,9 @@ def move_bed_assignment(assignment_id: str, payload: BedMove,
     )
     db.add(new_assignment)
     _event(db, employee.id, context.user_id, "BED_TRANSFERRED_OUT", assignment.id, old_bed.id,
-           {"to_bed_id": new_bed.id, "effective_date": payload.effective_date.isoformat(), "reason": payload.reason.strip()})
+           {"to_bed_id": new_bed.id, "effective_date": payload.effective_date.isoformat(), "reason": _reason(payload.reason)})
     _event(db, employee.id, context.user_id, "BED_TRANSFERRED_IN", new_assignment.id, new_bed.id,
-           {"from_bed_id": old_bed.id, "effective_date": payload.effective_date.isoformat(), "reason": payload.reason.strip()})
+           {"from_bed_id": old_bed.id, "effective_date": payload.effective_date.isoformat(), "reason": _reason(payload.reason)})
     try:
         db.commit()
     except IntegrityError as exc:
@@ -566,9 +566,9 @@ def checkout_bed_assignment(assignment_id: str, payload: BedCheckout,
     assignment.status = "ENDED"
     assignment.end_date = payload.end_date
     assignment.ended_by = context.user_id
-    assignment.end_reason = payload.reason.strip()
+    assignment.end_reason = _reason(payload.reason)
     _event(db, employee.id, context.user_id, "BED_CHECKED_OUT", assignment.id, bed.id,
-           {"end_date": payload.end_date.isoformat(), "reason": payload.reason.strip()})
+           {"end_date": payload.end_date.isoformat(), "reason": _reason(payload.reason)})
     db.commit()
     return _assignment_out(db, assignment)
 
@@ -615,7 +615,7 @@ def offboard_employee(employee_id: str, payload: EmployeeOffboard,
     employee.employment_status = "LEFT"
     employee.left_on = payload.left_on
     _event(db, employee.id, context.user_id, "EMPLOYEE_OFFBOARDED",
-           assignment_id, bed_id, {"left_on": payload.left_on.isoformat(), "reason": payload.reason.strip()})
+           assignment_id, bed_id, {"left_on": payload.left_on.isoformat(), "reason": _reason(payload.reason)})
     db.add(SecurityAuditEvent(
         id=uuid.uuid4().hex, actor_user_id=context.user_id,
         action="EMPLOYEE_OFFBOARDED", resource_type="employee_profile",
