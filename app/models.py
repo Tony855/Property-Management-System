@@ -9,9 +9,10 @@ from datetime import datetime
 
 from sqlalchemy import (
     Column, String, Integer, Float, Numeric, Boolean, DateTime, Date,
-    ForeignKey, Enum, UniqueConstraint, CheckConstraint
+    ForeignKey, Enum, UniqueConstraint, CheckConstraint, Index, text
 )
 from sqlalchemy.orm import relationship
+from sqlalchemy.dialects.postgresql import JSONB
 
 from app.database import Base
 
@@ -354,3 +355,146 @@ class InvoiceAdjustment(Base):
     reason = Column(String(500), nullable=False)
     actor_id = Column(String(128), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+# --------------------------------------------------------------------------
+# 企业员工与宿舍床位生命周期
+# --------------------------------------------------------------------------
+
+class Department(Base):
+    __tablename__ = "departments"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "code", name="uq_department_org_code"),
+        CheckConstraint("length(trim(name)) > 0", name="ck_department_name_nonempty"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    organization_id = Column(String(32), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False)
+    parent_department_id = Column(String(32), ForeignKey("departments.id", ondelete="RESTRICT"), nullable=True)
+    code = Column(String(50), nullable=True)
+    name = Column(String(120), nullable=False)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+
+
+class EmployeeProfile(Base):
+    __tablename__ = "employee_profiles"
+    __table_args__ = (
+        UniqueConstraint("person_id", name="uq_employee_profile_person"),
+        UniqueConstraint("organization_id", "employee_no", name="uq_employee_org_number"),
+        CheckConstraint("employment_status IN ('ACTIVE', 'ON_LEAVE', 'LEFT')", name="ck_employee_employment_status"),
+        CheckConstraint("left_on IS NULL OR left_on >= hired_on", name="ck_employee_left_date"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    person_id = Column(String(32), ForeignKey("persons.id", ondelete="RESTRICT"), nullable=False)
+    organization_id = Column(String(32), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False)
+    department_id = Column(String(32), ForeignKey("departments.id", ondelete="RESTRICT"), nullable=True)
+    employee_no = Column(String(64), nullable=False)
+    employment_status = Column(String(16), nullable=False, default="ACTIVE")
+    hired_on = Column(Date, nullable=False)
+    left_on = Column(Date, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+
+
+class DormitoryOrganizationLink(Base):
+    __tablename__ = "dormitory_organization_links"
+    __table_args__ = (
+        UniqueConstraint("company_organization_id", "dormitory_organization_id", name="uq_dormitory_company_link"),
+        CheckConstraint("company_organization_id <> dormitory_organization_id", name="ck_dormitory_link_distinct_orgs"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    company_organization_id = Column(String(32), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False)
+    dormitory_organization_id = Column(String(32), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+
+
+class DormitoryBed(Base):
+    __tablename__ = "dormitory_beds"
+    __table_args__ = (
+        UniqueConstraint("room_id", "bed_code", name="uq_dormitory_bed_room_code"),
+        CheckConstraint("status IN ('AVAILABLE', 'MAINTENANCE', 'INACTIVE')", name="ck_dormitory_bed_status"),
+        CheckConstraint("length(trim(bed_code)) > 0", name="ck_dormitory_bed_code_nonempty"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    room_id = Column(String(32), ForeignKey("rooms.id", ondelete="RESTRICT"), nullable=False)
+    bed_code = Column(String(32), nullable=False)
+    status = Column(String(16), nullable=False, default="AVAILABLE")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+
+
+class DormitoryStayRequest(Base):
+    __tablename__ = "dormitory_stay_requests"
+    __table_args__ = (
+        CheckConstraint("status IN ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED')", name="ck_dormitory_request_status"),
+        CheckConstraint("expected_end_date IS NULL OR expected_end_date >= requested_start_date", name="ck_dormitory_request_dates"),
+        Index(
+            "uq_dormitory_pending_request_employee",
+            "employee_profile_id",
+            unique=True,
+            postgresql_where=text("status = 'PENDING'"),
+        ),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    employee_profile_id = Column(String(32), ForeignKey("employee_profiles.id", ondelete="RESTRICT"), nullable=False)
+    dormitory_organization_id = Column(String(32), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False)
+    requested_start_date = Column(Date, nullable=False)
+    expected_end_date = Column(Date, nullable=True)
+    status = Column(String(16), nullable=False, default="PENDING")
+    request_reason = Column(String(500), nullable=False)
+    reviewed_by = Column(String(36), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+
+
+class DormitoryBedAssignment(Base):
+    __tablename__ = "dormitory_bed_assignments"
+    __table_args__ = (
+        CheckConstraint("status IN ('ACTIVE', 'ENDED')", name="ck_dormitory_assignment_status"),
+        CheckConstraint("end_date IS NULL OR end_date >= start_date", name="ck_dormitory_assignment_dates"),
+        Index(
+            "uq_dormitory_active_bed",
+            "bed_id",
+            unique=True,
+            postgresql_where=text("status = 'ACTIVE'"),
+        ),
+        Index(
+            "uq_dormitory_active_employee",
+            "employee_profile_id",
+            unique=True,
+            postgresql_where=text("status = 'ACTIVE'"),
+        ),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    bed_id = Column(String(32), ForeignKey("dormitory_beds.id", ondelete="RESTRICT"), nullable=False)
+    employee_profile_id = Column(String(32), ForeignKey("employee_profiles.id", ondelete="RESTRICT"), nullable=False)
+    stay_request_id = Column(String(32), ForeignKey("dormitory_stay_requests.id", ondelete="RESTRICT"), nullable=True)
+    start_date = Column(Date, nullable=False)
+    end_date = Column(Date, nullable=True)
+    status = Column(String(16), nullable=False, default="ACTIVE")
+    assigned_by = Column(String(36), nullable=False)
+    ended_by = Column(String(36), nullable=True)
+    end_reason = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+
+
+class DormitoryStayEvent(Base):
+    __tablename__ = "dormitory_stay_events"
+    __table_args__ = (
+        Index("ix_dormitory_events_employee_created", "employee_profile_id", "created_at"),
+        Index("ix_dormitory_events_bed_created", "bed_id", "created_at"),
+    )
+
+    id = Column(String(32), primary_key=True, default=gen_id)
+    assignment_id = Column(String(32), ForeignKey("dormitory_bed_assignments.id", ondelete="RESTRICT"), nullable=True)
+    employee_profile_id = Column(String(32), ForeignKey("employee_profiles.id", ondelete="RESTRICT"), nullable=False)
+    bed_id = Column(String(32), ForeignKey("dormitory_beds.id", ondelete="RESTRICT"), nullable=True)
+    action = Column(String(40), nullable=False)
+    actor_id = Column(String(36), nullable=False)
+    details = Column(JSONB, nullable=False, default=dict)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
