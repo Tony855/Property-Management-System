@@ -147,3 +147,24 @@ def test_staff_cannot_register_or_rotate_device_credentials(client):
     assert denied_register.status_code == 403
     denied_rotate = client.post(f"/tenant/devices/{created['id']}/rotate-key")
     assert denied_rotate.status_code == 403
+
+
+def test_device_key_revocation_blocks_heartbeat_and_rotation_reissues(client):
+    created = _register_device(client, "heartbeat-sensor-revoke-001")
+    revoked = client.post(f"/tenant/devices/{created['id']}/revoke-key")
+    assert revoked.status_code == 200, revoked.text
+    assert revoked.json()["has_device_key"] is False
+    assert revoked.json()["key_revoked_at"] is not None
+
+    blocked = client.post(
+        f"/device-gateway/{created['device_uid']}/heartbeat",
+        headers={"X-Device-Key": created["device_api_key"]},
+        json={"firmware_version": "1.0.0"},
+    )
+    assert blocked.status_code == 401
+
+    reissued = client.post(f"/tenant/devices/{created['id']}/rotate-key")
+    assert reissued.status_code == 200
+    assert reissued.json()["has_device_key"] is True
+    assert reissued.json()["key_revoked_at"] is None
+    assert reissued.json()["device_api_key"] != created["device_api_key"]
