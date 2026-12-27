@@ -7,11 +7,11 @@ type Organization={id:string;name:string};
 type Building={id:string;organization_id:string;name:string};
 type Room={id:string;building_id:string;code:string};
 type Person={id:string;name:string;person_type:string;organization_id?:string|null;is_active:boolean};
-type Credential={id:string;person_id:string;room_id:string;credential_code:string;valid_from?:string|null;valid_to?:string|null;status:string;created_at:string};
+type Credential={id:string;person_id:string;room_id:string;valid_from?:string|null;valid_to?:string|null;status:string;created_at:string};
+type IssuedCredential=Credential&{credential_code:string};
 type AccessLog={id:string;credential_id?:string|null;room_id:string;person_id?:string|null;action:string;note?:string|null;occurred_at:string};
 function errorMessage(error:unknown){return error instanceof Error?error.message:"操作失败，请检查服务状态";}
 function makeCredentialCode(){const bytes=new Uint8Array(24);window.crypto.getRandomValues(bytes);return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("").toUpperCase();}
-function masked(value:string){return value.length<12?"••••••••":value.slice(0,4)+"••••••••"+value.slice(-4);}
 const statusLabels:Record<string,string>={active:"有效",revoked:"已撤销",expired:"已过期"};
 const actionLabels:Record<string,string>={granted:"允许",denied:"拒绝"};
 const personLabels:Record<string,string>={tenant:"住户",dorm_resident:"宿舍人员",employee:"企业员工",staff:"物业员工"};
@@ -37,7 +37,6 @@ export function AccessControlPage(){
   const [validTo,setValidTo]=useState("");
   const [roomFilter,setRoomFilter]=useState("");
   const [personFilter,setPersonFilter]=useState("");
-  const [revealed,setRevealed]=useState<Record<string,boolean>>({});
   const [issuedCode,setIssuedCode]=useState("");
 
   const roomById=useMemo(()=>Object.fromEntries(rooms.map(x=>[x.id,x])),[rooms]);
@@ -67,7 +66,7 @@ export function AccessControlPage(){
     if(!personId||!roomId||credentialCode.trim().length<16){setError("请选择人员、房间并生成至少 16 位随机凭证编码。");return;}
     if(validFrom&&validTo&&validTo<validFrom){setError("凭证结束日期不能早于开始日期。");return;}
     setBusy("issue");setError("");setNotice("");setIssuedCode("");
-    apiRequest<Credential>("/access/credentials",token,{method:"POST",body:JSON.stringify({
+    apiRequest<IssuedCredential>("/access/credentials",token,{method:"POST",body:JSON.stringify({
       person_id:personId,room_id:roomId,credential_code:credentialCode.trim(),
       valid_from:validFrom||null,valid_to:validTo||null,
     })}).then(async result=>{
@@ -106,7 +105,7 @@ export function AccessControlPage(){
     </form></section>}
     <section className="panel"><div className="panel-heading"><h2><KeyRound size={18}/>门禁凭证清单</h2><span className="muted">{filteredCredentials.length} 条</span></div>
       <div className="access-filters"><label>房间<select value={roomFilter} onChange={e=>setRoomFilter(e.target.value)}><option value="">全部房间</option>{rooms.map(x=><option key={x.id} value={x.id}>{x.code}</option>)}</select></label><label>人员<select value={personFilter} onChange={e=>setPersonFilter(e.target.value)}><option value="">全部人员</option>{people.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label></div>
-      {loading?<div className="loading">正在加载门禁数据…</div>:<div className="table-scroll"><table className="access-table"><thead><tr><th>人员</th><th>房间</th><th>凭证编码</th><th>有效期</th><th>状态</th><th>签发时间</th><th>操作</th></tr></thead><tbody>{filteredCredentials.map(x=><tr key={x.id}><td>{personById[x.person_id]?.name||x.person_id}</td><td>{roomById[x.room_id]?.code||x.room_id}</td><td><code>{revealed[x.id]?x.credential_code:masked(x.credential_code)}</code> <button className="text-button" onClick={()=>setRevealed(v=>({...v,[x.id]:!v[x.id]}))}>{revealed[x.id]?"隐藏":"显示"}</button></td><td>{x.valid_from||"立即"} – {x.valid_to||"长期"}</td><td>{statusLabels[x.status.toLowerCase()]||x.status}</td><td>{new Date(x.created_at).toLocaleString()}</td><td>{canManage&&x.status.toLowerCase()==="active"?<button className="button button-danger button-small" disabled={!!busy} onClick={()=>void revoke(x)}><ShieldX size={13}/>撤销</button>:"—"}</td></tr>)}{filteredCredentials.length===0&&<tr><td colSpan={7} className="empty-cell">暂无门禁凭证。</td></tr>}</tbody></table></div>}
+      {loading?<div className="loading">正在加载门禁数据…</div>:<div className="table-scroll"><table className="access-table"><thead><tr><th>人员</th><th>房间</th><th>凭证标识</th><th>有效期</th><th>状态</th><th>签发时间</th><th>操作</th></tr></thead><tbody>{filteredCredentials.map(x=><tr key={x.id}><td>{personById[x.person_id]?.name||x.person_id}</td><td>{roomById[x.room_id]?.code||x.room_id}</td><td><code>{x.id.slice(0,8).toUpperCase()}</code><span className="muted"> · 仅签发时展示一次</span></td><td>{x.valid_from||"立即"} – {x.valid_to||"长期"}</td><td>{statusLabels[x.status.toLowerCase()]||x.status}</td><td>{new Date(x.created_at).toLocaleString()}</td><td>{canManage&&x.status.toLowerCase()==="active"?<button className="button button-danger button-small" disabled={!!busy} onClick={()=>void revoke(x)}><ShieldX size={13}/>撤销</button>:"—"}</td></tr>)}{filteredCredentials.length===0&&<tr><td colSpan={7} className="empty-cell">暂无门禁凭证。</td></tr>}</tbody></table></div>}
     </section>
     <section className="panel"><div className="panel-heading"><h2><DoorOpen size={18}/>通行记录</h2><span className="muted">最多显示最近 500 条</span></div><div className="table-scroll"><table className="access-table"><thead><tr><th>时间</th><th>人员</th><th>房间</th><th>结果</th><th>原因</th></tr></thead><tbody>{filteredLogs.map(x=><tr key={x.id}><td>{new Date(x.occurred_at).toLocaleString()}</td><td>{personById[x.person_id||""]?.name||"未知/未识别"}</td><td>{roomById[x.room_id]?.code||x.room_id}</td><td><span className={`access-result ${x.action.toLowerCase()}`}>{actionLabels[x.action.toLowerCase()]||x.action}</span></td><td>{x.note||"—"}</td></tr>)}{filteredLogs.length===0&&<tr><td colSpan={5} className="empty-cell">暂无通行记录。</td></tr>}</tbody></table></div></section>
     {!canManage&&<div className="notice"><UserRound size={17}/>当前账号可查看授权组织范围内的凭证和通行记录；签发/撤销需要租户管理员权限。</div>}
