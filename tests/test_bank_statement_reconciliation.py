@@ -206,3 +206,32 @@ def test_statement_source_fields_and_match_decisions_are_immutable(client):
         db.rollback()
     finally:
         generator.close()
+
+
+def test_rejected_suggestion_remains_audited_and_is_not_reoffered(client):
+    organization_id = _create_company(client, "Rejected Suggestion Company")
+    invoice_id, payment = _create_invoice(client, organization_id)
+    imported, _ = _import_statement(client, organization_id, [_credit_line(reference=invoice_id)])
+    statement_id = imported.json()["id"]
+    suggested = client.post(f"/finance/bank-statements/{statement_id}/suggest-matches")
+    assert suggested.status_code == 200
+    line = client.get(f"/finance/bank-statements/{statement_id}/lines").json()["items"][0]
+
+    rejected = client.post(f"/finance/bank-statement-lines/{line['id']}/reject", json={
+        "payment_id": payment["id"], "reason": "参考号虽相似但人工核验不一致",
+    })
+    assert rejected.status_code == 200
+    assert rejected.json()["reconciliation_status"] == "UNMATCHED"
+
+    suggestions = client.get(f"/finance/bank-statement-lines/{line['id']}/suggestions")
+    assert suggestions.status_code == 200
+    assert suggestions.json()[0]["latest_decision"] == "REJECTED"
+
+    rerun = client.post(f"/finance/bank-statements/{statement_id}/suggest-matches")
+    assert rerun.status_code == 200
+    assert rerun.json()["suggestions_created"] == 0
+
+    repeated = client.post(f"/finance/bank-statement-lines/{line['id']}/reject", json={
+        "payment_id": payment["id"], "reason": "重复拒绝测试",
+    })
+    assert repeated.status_code == 409
