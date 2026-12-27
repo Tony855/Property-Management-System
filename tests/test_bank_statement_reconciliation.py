@@ -38,7 +38,7 @@ def _create_invoice(client, organization_id, amount="25.00"):
         generator.close()
     payment = client.post("/payments", json={
         "invoice_id": invoice_id, "amount_usd": amount,
-        "method": "cash", "received_by": "test-cashier",
+        "method": "bank_transfer", "bank_reference": f"BNK-{invoice_id[:12]}", "received_by": "test-cashier",
     })
     assert payment.status_code == 200, payment.text
     return invoice_id, payment.json()
@@ -259,3 +259,39 @@ def test_fully_reversed_payment_is_not_suggested_or_confirmed(client):
         "payment_id": payment["id"], "reason": "尝试匹配已全额冲正支付",
     })
     assert confirmed.status_code == 409
+
+
+def test_bank_transfer_requires_reference_and_cash_cannot_be_reconciled(client):
+    organization_id = _create_company(client, "Bank Method Company")
+    generator, db = _tenant_session()
+    invoice_id = uuid.uuid4().hex
+    try:
+        db.add(models.Invoice(
+            id=invoice_id, invoice_type=models.InvoiceType.OTHER,
+            organization_id=organization_id, period="2026-12",
+            description="Bank method test", amount_usd=Decimal("10.00"),
+            paid_amount_usd=Decimal("0.00"), status=models.InvoiceStatus.UNPAID,
+            due_date=date.today(),
+        ))
+        db.commit()
+    finally:
+        generator.close()
+
+    missing_reference = client.post("/payments", json={
+        "invoice_id": invoice_id, "amount_usd": "10.00", "method": "bank_transfer",
+    })
+    assert missing_reference.status_code == 400
+    cash = client.post("/payments", json={
+        "invoice_id": invoice_id, "amount_usd": "10.00", "method": "cash",
+    })
+    assert cash.status_code == 200
+    imported, _ = _import_statement(client, organization_id, [_credit_line(reference=invoice_id, amount="10.00")])
+    statement_id = imported.json()["id"]
+    suggestions = client.post(f"/finance/bank-statements/{statement_id}/suggest-matches")
+    assert suggestions.status_code == 200
+    assert suggestions.json()["suggestions_created"] == 0
+    line = client.get(f"/finance/bank-statements/{statement_id}/lines").json()["items"][0]
+    confirm = client.post(f"/finance/bank-statement-lines/{line['id']}/confirm", json={
+        "payment_id": cash.json()["id"], "reason": "现金收款不能用于银行流水匹配",
+    })
+    assert confirm.status_code == 409
