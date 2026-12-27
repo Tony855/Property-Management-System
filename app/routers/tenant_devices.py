@@ -263,3 +263,32 @@ def rotate_device_key(device_id: str,
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="设备密钥轮换发生并发冲突") from exc
+
+
+@router.post("/{device_id}/revoke-key")
+def revoke_device_key(device_id: str,
+                      context: TenantContext = Depends(get_tenant_context),
+                      db: Session = Depends(get_db)):
+    require_device_admin(context)
+    try:
+        device = db.query(PlatformDevice).filter(
+            PlatformDevice.id == device_id,
+            PlatformDevice.tenant_id == context.tenant_id,
+        ).with_for_update().one_or_none()
+        if device is None:
+            raise HTTPException(status_code=404, detail="设备不存在")
+        if device.status == "UNBOUND":
+            raise HTTPException(status_code=409, detail="已解绑设备的密钥已经撤销")
+        if not device.api_key_hash:
+            raise HTTPException(status_code=409, detail="设备当前没有有效密钥")
+        previous_version = device.api_key_version or 0
+        device.api_key_hash = None
+        device.key_revoked_at = datetime.now(timezone.utc)
+        _audit(db, context, device, "DEVICE_KEY_REVOKED",
+               f"v{previous_version}", "REVOKED")
+        db.commit()
+        db.refresh(device)
+        return _device_payload(device)
+    except HTTPException:
+        db.rollback()
+        raise
