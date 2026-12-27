@@ -1,4 +1,4 @@
-import { ArrowRight, Building2, ClipboardList, Cpu, Home, Users } from "lucide-react";
+import { ArrowRight, ClipboardList, Cpu, Home, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 
