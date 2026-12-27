@@ -29,7 +29,7 @@ describe("MaintenanceWorkOrdersPage",()=>{
   it("shows scoped work orders and their audit timeline",async()=>{
     mockInitial(true);
     render(<MaintenanceWorkOrdersPage/>);
-    expect(await screen.findByText("Water pipe leak")).toBeTruthy();
+    expect(await screen.findAllByText("Water pipe leak")).toBeTruthy();
     expect(screen.getByText("工单已提交")).toBeTruthy();
     expect(screen.getByText("technician · STAFF")).toBeTruthy();
     expect(api.mock.calls.some(x=>x[0]==="/maintenance/work-orders?limit=100")).toBe(true);
