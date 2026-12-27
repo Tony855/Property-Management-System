@@ -140,6 +140,8 @@ def test_employee_offboarding_ends_stay_and_revokes_access_credential(client):
         "credential_code": f"OFFBOARD-{uuid.uuid4().hex}",
     })
     assert credential.status_code == 201, credential.text
+    bypass = client.delete(f"/persons/{employee['person']['id']}")
+    assert bypass.status_code == 409
 
     result = client.post(
         f"/dormitory/employees/{employee['profile']['id']}/offboard",
