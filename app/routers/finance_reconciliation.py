@@ -457,3 +457,43 @@ def ignore_bank_statement_line(line_id: str, payload: LineIgnore,
            _reason(payload.reason))
     db.commit()
     return {"line_id": line.id, "reconciliation_status": line.reconciliation_status}
+
+
+@router.get("/bank-statements/{import_id}/suggestions")
+def list_import_suggestions(import_id: str,
+                            line_ids: list[str] = Query(default=[]),
+                            db: Session = Depends(get_tenant_db),
+                            context: TenantContext = Depends(get_tenant_context)):
+    statement = _get_import(db, import_id)
+    require_organization_access(db, context, statement.organization_id)
+    if len(line_ids) > 100:
+        raise HTTPException(status_code=422, detail="一次最多查询 100 条流水的匹配建议")
+    query = db.query(
+        models.BankStatementMatchSuggestion, models.Payment.invoice_id
+    ).join(
+        models.BankStatementLine,
+        models.BankStatementMatchSuggestion.line_id == models.BankStatementLine.id,
+    ).join(
+        models.Payment,
+        models.BankStatementMatchSuggestion.payment_id == models.Payment.id,
+    ).filter(models.BankStatementLine.import_id == import_id)
+    if line_ids:
+        query = query.filter(models.BankStatementLine.id.in_(line_ids))
+    rows = query.order_by(
+        models.BankStatementLine.line_number,
+        models.BankStatementMatchSuggestion.confidence_score.desc(),
+    ).all()
+    relevant_line_ids = list({item.line_id for item, _ in rows})
+    latest_decisions = {}
+    if relevant_line_ids:
+        decisions = db.query(models.BankStatementMatchDecision).filter(
+            models.BankStatementMatchDecision.line_id.in_(relevant_line_ids)
+        ).order_by(models.BankStatementMatchDecision.created_at.asc()).all()
+        for decision in decisions:
+            latest_decisions[(decision.line_id, decision.payment_id)] = decision.action
+    return [{
+        "id": item.id, "line_id": item.line_id, "payment_id": item.payment_id,
+        "invoice_id": invoice_id, "confidence_score": item.confidence_score,
+        "match_reason": item.match_reason,
+        "latest_decision": latest_decisions.get((item.line_id, item.payment_id)),
+    } for item, invoice_id in rows]
