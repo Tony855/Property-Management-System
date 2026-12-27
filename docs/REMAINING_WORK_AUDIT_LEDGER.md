@@ -363,3 +363,23 @@
 - 新增租户端银行对账页面：CSV 解析预览、SHA-256 去重导入、组织选择、批次列表、流水分页/状态筛选、匹配建议、候选拒绝、忽略、人工确认和未匹配 CREDIT 手工匹配。
 - 新增批量查询建议 API，按导入批次和当前页 line_ids 一次取回建议，避免前端每条流水发起单独请求。
 - 最新 HEAD 的前端 typecheck/Vitest/build 与 PostgreSQL 18 全量测试待验证；PR #26 未合并。
+
+
+## 17. 批次 D 银行对账 Web 页面完成（2026-12-27）
+
+- PR #26 已合并：`feat(web): add bank statement import and reconciliation workflow`。
+- 最终 HEAD：`28c4c7ce9bf21231fbffd4adb2662432e6910828`。
+- 合并 commit / main HEAD：`fdcc18f8f8ac84af1e91b04e263b93fb83961239`。
+- Push run `52078422792` success；PR runs `52078427459`、`52078427570` success。
+- Web typecheck、Vitest、production build 通过；PostgreSQL 18 全量测试：152 passed，2275 warnings。
+- Web 支持 UTF-8 CSV 解析、5 MB/5000 行限制、SHA-256 文件去重、组织/批次管理、状态筛选、分页、批量建议加载、候选确认/拒绝、未匹配入账人工匹配、忽略支出流水。
+- 对账写操作仅允许 TENANT_OWNER、TENANT_ADMIN、PROPERTY_MANAGER；STAFF/VIEWER 不能导入或修改对账记录。后端仍逐请求检查组织写权限。
+- PR #26 新增批量 suggestions 查询 API，一次最多查询 100 条流水，避免 UI N+1 请求。
+
+## 18. 设备心跳与每设备密钥（批次 D 后续）
+
+- 当前基线 main：`fdcc18f8f8ac84af1e91b04e263b93fb83961239`。
+- 新分支：`feature/device-heartbeat-security`。
+- 目标：设备注册/密钥一次性签发、仅保存 SHA-256 hash、管理员轮换/撤销、设备独立鉴权心跳、last_seen/firmware version 更新、停用/解绑设备拒绝心跳、设备密钥不进入普通 API 响应或日志。
+- 平台控制库有独立 Alembic 链（`platform_alembic`），本批次必须在平台 migration 中演进 PlatformDevice，不得错误地把平台字段加到租户 Alembic。
+- 设备心跳不创建业务收款/不修改物业数据；遥测明细、告警和设备批量 OTA 暂列后续。
