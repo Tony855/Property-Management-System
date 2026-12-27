@@ -86,6 +86,7 @@ class InvoiceStatus(str, enum.Enum):
 class PaymentMethod(str, enum.Enum):
     CASH = "cash"
     USDT = "usdt"
+    BANK_TRANSFER = "bank_transfer"
 
 
 class FinanceAdjustmentType(str, enum.Enum):
@@ -295,6 +296,8 @@ class Payment(Base):
     __tablename__ = "payments"
     __table_args__ = (
         Index("ix_payments_amount_paid_at", "amount_usd", "paid_at"),
+        Index("ix_payments_bank_reference", "bank_reference",
+              postgresql_where=text("bank_reference IS NOT NULL")),
     )
 
     id = Column(String(32), primary_key=True, default=gen_id)
@@ -302,6 +305,7 @@ class Payment(Base):
     amount_usd = Column(Numeric(12, 2), nullable=False)
     method = Column(Enum(PaymentMethod), nullable=False)
     usdt_tx_hash = Column(String(120))
+    bank_reference = Column(String(160), nullable=True)
     received_by = Column(String(100))
     note = Column(String(200))
     paid_at = Column(DateTime, default=datetime.utcnow)
