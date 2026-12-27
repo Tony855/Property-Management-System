@@ -17,7 +17,8 @@ function setRole(role: string) {
   });
 }
 
-describe("PropertyAssetsPage", () => {\n  afterEach(() => cleanup());
+describe("PropertyAssetsPage", () => {
+  afterEach(() => cleanup());
   beforeEach(() => {
     api.mockReset();
     setRole("TENANT_OWNER");
