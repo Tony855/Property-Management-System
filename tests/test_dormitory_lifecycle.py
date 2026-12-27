@@ -124,7 +124,7 @@ def test_transfer_and_checkout_keep_assignment_history(client):
     events = client.get(f"/dormitory/employees/{data['employees'][0]['profile']['id']}/events")
     assert events.status_code == 200
     actions = {row["action"] for row in events.json()}
-    assert {"BED_ASSIGNED", "BED_TRANSFERRED_OUT", "BED_TRANSFERRED_IN", "BED_CHECKED_OUT"} <= actions
+    assert {"REQUEST_CREATED", "BED_ASSIGNED", "BED_TRANSFERRED_OUT", "BED_TRANSFERRED_IN", "BED_CHECKED_OUT"} <= actions
 
 
 def test_employee_offboarding_ends_stay_and_revokes_access_credential(client):
