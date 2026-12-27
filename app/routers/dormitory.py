@@ -1,21 +1,25 @@
 """Company employee and dormitory occupancy lifecycle APIs."""
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models
 from app.access_control import ADMIN_ROLES, accessible_organization_ids, require_organization_access
 from app.access_control import SecurityAuditEvent
-from app.database import get_db
-from app.resource_scope import require_person_access
 from app.tenancy import TenantContext, get_tenant_context, get_tenant_db
 
 router = APIRouter(prefix="/dormitory", tags=["公司宿舍与员工住宿"])
+
+
+def _reason(value: str) -> str:
+    normalized = value.strip()
+    if len(normalized) < 3:
+        raise HTTPException(status_code=422, detail="操作原因至少需要 3 个有效字符")
+    return normalized
 
 
 def _require_hr_admin(context: TenantContext) -> None:
@@ -178,7 +182,7 @@ def create_department(payload: DepartmentCreate, db: Session = Depends(get_tenan
     department = models.Department(
         id=uuid.uuid4().hex, organization_id=payload.organization_id,
         parent_department_id=payload.parent_department_id,
-        code=payload.code.strip() if payload.code else None, name=payload.name.strip(),
+        code=payload.code.strip() if payload.code and payload.code.strip() else None, name=_reason(payload.name),
     )
     db.add(department)
     try:
@@ -221,7 +225,7 @@ def create_employee_profile(payload: EmployeeProfileCreate, db: Session = Depend
             raise HTTPException(status_code=404, detail="部门不存在")
     profile = models.EmployeeProfile(
         id=uuid.uuid4().hex, person_id=person.id, organization_id=payload.organization_id,
-        department_id=payload.department_id, employee_no=payload.employee_no.strip(),
+        department_id=payload.department_id, employee_no=_reason(payload.employee_no),
         employment_status="ACTIVE", hired_on=payload.hired_on,
     )
     db.add(profile)
@@ -276,7 +280,7 @@ def create_bed(payload: BedCreate, db: Session = Depends(get_tenant_db),
         raise HTTPException(status_code=404, detail="宿舍房间不存在")
     _organization(db, building.organization_id, models.OrgType.DORMITORY)
     require_organization_access(db, context, building.organization_id, write=True)
-    bed = models.DormitoryBed(id=uuid.uuid4().hex, room_id=room.id, bed_code=payload.bed_code.strip())
+    bed = models.DormitoryBed(id=uuid.uuid4().hex, room_id=room.id, bed_code=_reason(payload.bed_code))
     db.add(bed)
     try:
         db.commit()
@@ -350,7 +354,7 @@ def create_stay_request(payload: StayRequestCreate, db: Session = Depends(get_te
         dormitory_organization_id=payload.dormitory_organization_id,
         requested_start_date=payload.requested_start_date,
         expected_end_date=payload.expected_end_date,
-        request_reason=payload.request_reason.strip(), status="PENDING",
+        request_reason=_reason(payload.request_reason), status="PENDING",
     )
     db.add(request)
     try:
@@ -372,9 +376,13 @@ def list_stay_requests(dormitory_organization_id: str,
                        context: TenantContext = Depends(get_tenant_context)):
     _organization(db, dormitory_organization_id, models.OrgType.DORMITORY)
     require_organization_access(db, context, dormitory_organization_id)
-    query = db.query(models.DormitoryStayRequest).filter(
-        models.DormitoryStayRequest.dormitory_organization_id == dormitory_organization_id
-    )
+    query = db.query(models.DormitoryStayRequest).join(
+        models.EmployeeProfile,
+        models.DormitoryStayRequest.employee_profile_id == models.EmployeeProfile.id,
+    ).filter(models.DormitoryStayRequest.dormitory_organization_id == dormitory_organization_id)
+    allowed = accessible_organization_ids(db, context)
+    if allowed is not None:
+        query = query.filter(models.EmployeeProfile.organization_id.in_(allowed))
     if status:
         query = query.filter(models.DormitoryStayRequest.status == status)
     rows = query.order_by(models.DormitoryStayRequest.created_at.desc()).all()
@@ -427,7 +435,7 @@ def approve_stay_request(request_id: str, payload: StayApprove,
     request.reviewed_at = datetime.now(timezone.utc)
     db.add(assignment)
     _event(db, employee.id, context.user_id, "BED_ASSIGNED", assignment.id, bed.id,
-           {"request_id": request.id, "reason": payload.reason.strip()})
+           {"request_id": request.id, "reason": _reason(payload.reason)})
     try:
         db.commit()
     except IntegrityError as exc:
@@ -471,7 +479,12 @@ def list_assignments(dormitory_organization_id: str,
         models.DormitoryBed, models.DormitoryBedAssignment.bed_id == models.DormitoryBed.id
     ).join(models.Room, models.DormitoryBed.room_id == models.Room.id).join(
         models.Building, models.Room.building_id == models.Building.id
+    ).join(models.EmployeeProfile,
+           models.DormitoryBedAssignment.employee_profile_id == models.EmployeeProfile.id
     ).filter(models.Building.organization_id == dormitory_organization_id)
+    allowed = accessible_organization_ids(db, context)
+    if allowed is not None:
+        query = query.filter(models.EmployeeProfile.organization_id.in_(allowed))
     if status:
         query = query.filter(models.DormitoryBedAssignment.status == status)
     rows = query.order_by(models.DormitoryBedAssignment.start_date.desc()).all()
@@ -512,9 +525,9 @@ def move_bed_assignment(assignment_id: str, payload: BedMove,
     if occupied:
         raise HTTPException(status_code=409, detail="目标床位已被占用")
     assignment.status = "ENDED"
-    assignment.end_date = payload.effective_date.fromordinal(payload.effective_date.toordinal() - 1)
+    assignment.end_date = payload.effective_date - timedelta(days=1)
     assignment.ended_by = context.user_id
-    assignment.end_reason = payload.reason.strip()
+    assignment.end_reason = _reason(payload.reason)
     new_assignment = models.DormitoryBedAssignment(
         id=uuid.uuid4().hex, bed_id=new_bed.id, employee_profile_id=employee.id,
         start_date=payload.effective_date, status="ACTIVE", assigned_by=context.user_id,
@@ -584,16 +597,21 @@ def offboard_employee(employee_id: str, payload: EmployeeOffboard,
         active_assignment.status = "ENDED"
         active_assignment.end_date = payload.left_on
         active_assignment.ended_by = context.user_id
-        active_assignment.end_reason = "员工离职：" + payload.reason.strip()
+        active_assignment.end_reason = "员工离职：" + _reason(payload.reason)
         bed_id = active_assignment.bed_id
         assignment_id = active_assignment.id
+        _, _, _, assigned_dormitory = _bed_and_dormitory(db, bed_id, lock=True)
+        require_organization_access(db, context, assigned_dormitory.id, write=True)
+    revoked_credentials = 0
     if person:
         person.is_active = False
-        for credential in db.query(models.AccessCredential).filter(
+        credentials = db.query(models.AccessCredential).filter(
             models.AccessCredential.person_id == person.id,
             models.AccessCredential.status == models.CredentialStatus.ACTIVE,
-        ).with_for_update().all():
+        ).with_for_update().all()
+        for credential in credentials:
             credential.status = models.CredentialStatus.REVOKED
+            revoked_credentials += 1
     employee.employment_status = "LEFT"
     employee.left_on = payload.left_on
     _event(db, employee.id, context.user_id, "EMPLOYEE_OFFBOARDED",
@@ -607,7 +625,7 @@ def offboard_employee(employee_id: str, payload: EmployeeOffboard,
     db.commit()
     return {"employee_id": employee.id, "employment_status": employee.employment_status,
             "left_on": employee.left_on, "ended_assignment_id": assignment_id,
-            "access_credentials_revoked": True}
+            "access_credentials_revoked": revoked_credentials}
 
 
 @router.get("/employees/{employee_id}/events")
