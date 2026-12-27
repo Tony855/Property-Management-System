@@ -239,6 +239,7 @@ def suggest_bank_statement_matches(import_id: str,
             models.Building, models.Room.building_id == models.Building.id
         ).filter(
             models.Payment.amount_usd == line.amount_usd,
+            models.Payment.method == models.PaymentMethod.BANK_TRANSFER,
             models.Payment.paid_at >= start,
             models.Payment.paid_at < end,
             or_(
@@ -282,6 +283,7 @@ def suggest_bank_statement_matches(import_id: str,
             reference_match = bool(reference and reference in {
                 payment.id.lower(), invoice.id.lower(),
                 (payment.usdt_tx_hash or "").strip().lower(),
+                (payment.bank_reference or "").strip().lower(),
             })
             score = min(100, 70 + date_score + (10 if reference_match else 0))
             reasons = [f"金额精确匹配 {line.amount_usd} USD", f"日期相差 {date_gap} 天"]
@@ -358,6 +360,8 @@ def confirm_bank_statement_match(line_id: str, payload: MatchConfirm,
     ).with_for_update().one_or_none()
     if payment is None:
         raise HTTPException(status_code=404, detail="支付记录不存在")
+    if payment.method != models.PaymentMethod.BANK_TRANSFER:
+        raise HTTPException(status_code=409, detail="只有银行转账支付可以与银行流水匹配")
     invoice = db.get(models.Invoice, payment.invoice_id)
     if invoice is None or _invoice_organization_id(db, invoice) != statement.organization_id:
         raise HTTPException(status_code=404, detail="支付记录不存在")
