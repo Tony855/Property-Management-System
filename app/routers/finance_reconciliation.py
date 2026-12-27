@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -233,10 +233,21 @@ def suggest_bank_statement_matches(import_id: str,
         end = datetime.combine(line.transaction_date + timedelta(days=4), time.min)
         payments = db.query(models.Payment).join(
             models.Invoice, models.Payment.invoice_id == models.Invoice.id
+        ).outerjoin(
+            models.Room, models.Invoice.room_id == models.Room.id
+        ).outerjoin(
+            models.Building, models.Room.building_id == models.Building.id
         ).filter(
             models.Payment.amount_usd == line.amount_usd,
             models.Payment.paid_at >= start,
             models.Payment.paid_at < end,
+            or_(
+                models.Invoice.organization_id == statement.organization_id,
+                and_(
+                    models.Invoice.organization_id.is_(None),
+                    models.Building.organization_id == statement.organization_id,
+                ),
+            ),
         ).order_by(models.Payment.paid_at.desc()).limit(100).all()
         for payment in payments:
             invoice = db.get(models.Invoice, payment.invoice_id)
