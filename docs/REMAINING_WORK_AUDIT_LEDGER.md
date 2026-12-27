@@ -300,3 +300,24 @@
 - main：`cb3c41e4e3a1ff787c30f577b3f35c07dad5114a`。
 - PR #20、#21、#22、#23 已合并；批次 C 的 Web 操作界面仍在开发。
 - 后续批次 D 财务/设备/运营集成、批次 E 生产部署与验收仍待执行。
+
+
+## 13. 批次 C 完成与批次 D 启动（2026-12-27）
+
+### 13.1 PR #24 Web 宿舍运营界面已合并
+
+- PR #24：`feat(web): add company dormitory operations workflow`。
+- 最终 HEAD：`8b51757ee033801caafdb0f3289751d78c854388`。
+- 合并 commit / main HEAD：`2f96a2ee57bb370a441fef37e398ff73f40a8f96`。
+- Web CI run `52075184734` success；Backend PR CI run `52075184759` success；Backend push CI run `52075180993` success。
+- 前端 typecheck、Vitest、production build 通过；PostgreSQL 18 migrations 和 pytest 全量通过。
+- 修复原子建档首轮失败：Person 父记录必须显式 flush 后再插入 FK 依赖的 EmployeeProfile；冲突时整个事务回滚，避免孤立 Person。最新 CI 已验证通过。
+- 公司宿舍后端 + Web 操作页面均已交付，批次 C 完成。仍待后续补充 HR 自动同步、考勤/工资联动、批量导入和宿舍费用自动计费。
+
+### 13.2 当前 main 与批次 D
+
+- main：`2f96a2ee57bb370a441fef37e398ff73f40a8f96`。
+- PR #20–#24 均已合并；PR #21 为审计台账文档。
+- 批次 D 启动：银行流水导入与支付对账建议、人工确认、重复匹配保护、对账审计；后续继续设备心跳/在线状态、密钥轮换和运营可观测性。
+- 当前分支：`feature/finance-reconciliation-operations`。
+- 生产 scheduler 主机启用、TLS、备份恢复、外部集成与真实部署仍未取得证据，不得标记为完成。
