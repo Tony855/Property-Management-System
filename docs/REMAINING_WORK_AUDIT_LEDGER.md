@@ -273,3 +273,30 @@
 - 随后追加了资源/部门/员工档案/床位/申请创建的 SecurityAuditEvent；申请创建写入不可变 DormitoryStayEvent；补充测试断言；文档明确员工不能通过通用 Person DELETE 绕过 offboard。
 - 当前最新分支 HEAD：`f1a3a07ef8f53c23bc54f0a9c0939b86ebb133fa`。上述最后追加的审计代码和测试尚需当前 HEAD CI 重新验证。
 - 当前 PR #23 仍 OPEN；不因前一 HEAD 的 141 passed 提前合并。最终以当前 HEAD 的 Push + PR CI 均成功、Review/threads 检查通过为合并条件。
+
+
+## 12. 批次 C 后续执行（2026-12-27）
+
+### 12.1 PR #23 后端宿舍领域已合并
+
+- PR #23：`feat(dormitory): implement employee stay and bed lifecycle`。
+- 最新 HEAD：`7f855c172e6a07dcd19efdd60ca91219ca42f7ff`。
+- 合并 commit / main HEAD：`cb3c41e4e3a1ff787c30f577b3f35c07dad5114a`。
+- Push CI run `52074325361` success；PR CI run `52074332143` success。
+- PostgreSQL 18.7、migration `0008_dormitory_lifecycle`、平台/租户迁移和 pytest 全量通过：141 passed。
+- 后端已交付员工档案、企业-宿舍链接、床位、入住申请、审批、调宿、退宿、离职联动、门禁撤权、审计事件和权限隔离。
+
+### 12.2 批次 C Web 业务界面继续开发（PR #24）
+
+- 分支：`feature/web-dormitory-operations`，基于 main `cb3c41e4e3a1ff787c30f577b3f35c07dad5114a`。
+- 新增租户端公司宿舍管理页面，包含企业/宿舍组织选择、建立组织链接、部门、员工建档、床位、入住申请/审批/拒绝、调宿、退宿和离职确认。
+- 新增 `POST /dormitory/employees/onboard` 原子化员工建档接口，在同一事务创建 Person、EmployeeProfile 和审计记录，避免前端两次 API 调用失败造成孤立 Person。
+- 通用 `DELETE /persons/{person_id}` 仍不能绕过在职员工离职流程。
+- 新增原子建档冲突回滚测试；前端生产构建、TypeScript、Vitest 和 PostgreSQL 18 后端测试待最新 HEAD 验证。
+- PR #24 尚未创建/合并；批次 C 尚不能标记完成，需前端 CI 和后端 CI 全部通过后合并。
+
+### 12.3 当前主干基线
+
+- main：`cb3c41e4e3a1ff787c30f577b3f35c07dad5114a`。
+- PR #20、#21、#22、#23 已合并；批次 C 的 Web 操作界面仍在开发。
+- 后续批次 D 财务/设备/运营集成、批次 E 生产部署与验收仍待执行。
