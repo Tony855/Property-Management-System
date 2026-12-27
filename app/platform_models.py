@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, String,
+    Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String,
     UniqueConstraint,
 )
 
@@ -115,7 +115,12 @@ class PlatformDevice(PlatformBase):
     __table_args__ = (
         UniqueConstraint("device_uid", name="uq_platform_devices_device_uid"),
         CheckConstraint("status IN ('ACTIVE', 'INACTIVE', 'UNBOUND')", name="ck_platform_devices_status"),
+        CheckConstraint("api_key_version >= 0", name="ck_platform_devices_key_version"),
+        CheckConstraint("heartbeat_count >= 0", name="ck_platform_devices_heartbeat_count"),
+        CheckConstraint("api_key_hash IS NULL OR (length(api_key_hash) = 64 AND api_key_hash !~ '[^0-9a-f]' AND api_key_version > 0 AND key_rotated_at IS NOT NULL)", name="ck_platform_devices_key_hash"),
         Index("ix_platform_devices_tenant_status", "tenant_id", "status"),
+        Index("uq_platform_devices_api_key_hash", "api_key_hash", unique=True,
+              postgresql_where=__import__("sqlalchemy").text("api_key_hash IS NOT NULL")),
     )
     id = Column(String(36), primary_key=True)
     tenant_id = Column(String(36), ForeignKey("platform_tenants.id", ondelete="RESTRICT"), nullable=False)
@@ -126,6 +131,11 @@ class PlatformDevice(PlatformBase):
     properties = Column(JSONB, nullable=False, default=dict)
     activated_at = Column(DateTime(timezone=True), nullable=True)
     last_seen_at = Column(DateTime(timezone=True), nullable=True)
+    api_key_hash = Column(String(64), nullable=True)
+    api_key_version = Column(Integer, nullable=False, default=0)
+    key_rotated_at = Column(DateTime(timezone=True), nullable=True)
+    firmware_version = Column(String(64), nullable=True)
+    heartbeat_count = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc),
                          onupdate=lambda: datetime.now(timezone.utc))
