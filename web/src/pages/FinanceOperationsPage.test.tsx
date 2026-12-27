@@ -15,7 +15,7 @@ function setRole(role:string){
   });
 }
 const orgs=[{id:"org-1",name:"Central Company",org_type:"company"}];
-const bills=[{id:"invoice-00000001",invoice_type:"rent",organization_id:"org-1",period:"2026-01",description:"January rent",amount_usd:100,paid_amount_usd:0,status:"unpaid"}];
+const bills=[{id:"invoice-00001",invoice_type:"rent",organization_id:"org-1",period:"2026-01",description:"January rent",amount_usd:100,paid_amount_usd:0,status:"unpaid"}];
 function initialLoad(){
   api.mockResolvedValueOnce(orgs);
   api.mockResolvedValueOnce(bills);
@@ -27,13 +27,13 @@ describe("FinanceOperationsPage",()=>{
 
   it("registers a cash payment and refreshes invoice balance",async()=>{
     initialLoad();
-    api.mockResolvedValueOnce({id:"payment-1",invoice_id:"invoice-00000001",amount_usd:100,method:"cash",paid_at:"2026-01-10T10:00:00Z"});
+    api.mockResolvedValueOnce({id:"payment-1",invoice_id:"invoice-00001",amount_usd:100,method:"cash",paid_at:"2026-01-10T10:00:00Z"});
     api.mockResolvedValueOnce(orgs);
     api.mockResolvedValueOnce([{...bills[0],paid_amount_usd:100,status:"paid"}]);
-    api.mockResolvedValueOnce([{id:"payment-1",invoice_id:"invoice-00000001",amount_usd:100,method:"cash",paid_at:"2026-01-10T10:00:00Z"}]);
+    api.mockResolvedValueOnce([{id:"payment-1",invoice_id:"invoice-00001",amount_usd:100,method:"cash",paid_at:"2026-01-10T10:00:00Z"}]);
 
     render(<FinanceOperationsPage/>);
-    expect(await screen.findByText("invoice-0000000")).toBeTruthy();
+    expect(await screen.findByText("invoice-0000")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("支付金额（USD）"),{target:{value:"100"}});
     fireEvent.click(screen.getByRole("button",{name:"登记收款"}));
     expect(await screen.findByText("支付已登记，账单余额和状态已刷新。")).toBeTruthy();
@@ -44,7 +44,7 @@ describe("FinanceOperationsPage",()=>{
     setRole("STAFF");
     initialLoad();
     render(<FinanceOperationsPage/>);
-    expect(await screen.findByText("invoice-0000000")).toBeTruthy();
+    expect(await screen.findByText("invoice-0000")).toBeTruthy();
     expect(screen.queryByText("登记账单收款")).toBeNull();
     expect(screen.queryByText("支付冲正/退款")).toBeNull();
     expect(screen.queryByText("账单金额调整")).toBeNull();
