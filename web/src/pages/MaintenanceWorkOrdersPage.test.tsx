@@ -19,7 +19,7 @@ function mockInitial(withMembers:boolean){
   api.mockResolvedValueOnce([{id:"building-1",organization_id:"org-1",name:"Tower A"}]);
   api.mockResolvedValueOnce([{id:"room-1",building_id:"building-1",code:"A-101"}]);
   api.mockResolvedValueOnce([{id:"person-1",name:"Alice",organization_id:"org-1",is_active:true,person_type:"tenant"}]);
-  api.mockResolvedValueOnce({items:[{id:"wo-1",organization_id:"org-1",room_id:"room-1",reporter_person_id:"person-1",title:"Water pipe leak",description:"Water is leaking under sink.",category:"PLUMBING",priority:"HIGH",status:"SUBMITTED",created_by:"user-1",created_at:"2026-01-01T00:00:00Z"}],total:1});
+  api.mockResolvedValueOnce({items:[{id:"wo-1",organization_id:"org-1",room_id:"room-1",reporter_person_id:"person-1",title:"Water pipe leak",description:"Water is leaking under sink.",category:"PLUMBING",priority:"HIGH",status:"SUBMITTED",assigned_user_id:"user-2",created_by:"user-1",created_at:"2026-01-01T00:00:00Z"}],total:1});
   if(withMembers)api.mockResolvedValueOnce([{user_id:"user-2",username:"technician",role:"STAFF",is_active:true}]);
   api.mockResolvedValueOnce([{id:"event-1",work_order_id:"wo-1",actor_user_id:"user-1",event_type:"CREATED",new_status:"SUBMITTED",note:"工单已提交",created_at:"2026-01-01T00:00:00Z"}]);
 }
