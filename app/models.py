@@ -298,6 +298,7 @@ class Payment(Base):
         Index("ix_payments_amount_paid_at", "amount_usd", "paid_at"),
         Index("ix_payments_bank_reference", "bank_reference",
               postgresql_where=text("bank_reference IS NOT NULL")),
+        CheckConstraint("(method::text = 'BANK_TRANSFER' AND bank_reference IS NOT NULL AND length(trim(bank_reference)) > 0) OR (method::text <> 'BANK_TRANSFER' AND bank_reference IS NULL)", name="ck_payment_bank_reference_method"),
     )
 
     id = Column(String(32), primary_key=True, default=gen_id)
