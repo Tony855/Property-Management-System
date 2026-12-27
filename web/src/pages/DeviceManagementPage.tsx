@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Activity, Copy, KeyRound, Plus, RefreshCw, ShieldAlert, ShieldCheck, Unplug } from "lucide-react";
+import { Activity, Copy, KeyRound, Plus, RefreshCw, ShieldCheck } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { apiRequest } from "../lib/api";
 
