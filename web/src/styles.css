@@ -239,3 +239,24 @@
 .visitor-timeline li div{display:grid;gap:4px}
 .visitor-timeline li span,.visitor-timeline time{color:#829ab1;font-size:12px}
 @media(max-width:760px){.visitor-form{grid-template-columns:1fr}.visitor-filters{flex-direction:column}.visitor-filters label{min-width:0}.visitor-timeline li{flex-direction:column;gap:4px}}
+
+
+/* Parking management */
+.parking-org-select{display:grid;gap:7px;max-width:360px;font-size:11px;font-weight:600;color:#486581}
+.parking-org-select select,.parking-form input,.parking-form select,.parking-entry-form select,.parking-table select{min-width:0;border:1px solid #d9e2ec;border-radius:8px;background:#fff;padding:10px 11px;font-size:11px;color:#334e68}
+.parking-admin-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.parking-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
+.parking-form label,.parking-entry-form label{display:grid;gap:6px;font-size:11px;font-weight:600;color:#486581}
+.parking-form button{justify-self:start}
+.parking-entry-form{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}
+.parking-table{width:100%;border-collapse:collapse;min-width:760px}
+.parking-table th,.parking-table td{padding:10px 11px;border-bottom:1px solid #e4eaf1;text-align:left;vertical-align:top;font-size:11px}
+.parking-table th{color:#829ab1;font-weight:600;white-space:nowrap}
+.parking-table td small{display:block;margin-top:4px;color:#829ab1}
+.parking-table tbody tr{cursor:pointer}
+.parking-table tbody tr:hover,.parking-table tbody tr.selected-row{background:#f5f8fb}
+.parking-timeline{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.parking-timeline li{display:grid;grid-template-columns:100px 1fr auto;gap:12px;padding:10px 0;border-bottom:1px solid #e4eaf1;font-size:11px}
+.parking-timeline span,.parking-timeline time{color:#829ab1}
+@media(max-width:1050px){.parking-admin-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.parking-admin-grid{grid-template-columns:1fr}.parking-form,.parking-entry-form{grid-template-columns:1fr}.parking-timeline li{grid-template-columns:1fr;gap:4px}}
