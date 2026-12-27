@@ -51,6 +51,7 @@ def upgrade():
         sa.CheckConstraint("amount_usd > 0", name="ck_bank_statement_line_positive_amount"),
         sa.CheckConstraint("direction IN ('CREDIT', 'DEBIT')", name="ck_bank_statement_line_direction"),
         sa.CheckConstraint("reconciliation_status IN ('UNMATCHED', 'SUGGESTED', 'MATCHED', 'IGNORED')", name="ck_bank_statement_line_status"),
+        sa.CheckConstraint("(reconciliation_status = 'MATCHED' AND matched_payment_id IS NOT NULL AND matched_by IS NOT NULL AND matched_at IS NOT NULL) OR (reconciliation_status <> 'MATCHED' AND matched_payment_id IS NULL AND matched_by IS NULL AND matched_at IS NULL)", name="ck_bank_statement_line_match_fields"),
     )
     op.create_index(
         "ix_bank_statement_lines_import_status_date", "bank_statement_lines",
@@ -92,6 +93,11 @@ def upgrade():
         BEGIN
             IF TG_OP = 'DELETE' THEN
                 RAISE EXCEPTION 'bank statement source lines cannot be deleted';
+            END IF;
+            IF OLD.matched_payment_id IS NOT NULL
+               AND (NEW.matched_payment_id IS DISTINCT FROM OLD.matched_payment_id
+                    OR NEW.reconciliation_status <> 'MATCHED') THEN
+                RAISE EXCEPTION 'confirmed bank statement matches cannot be cleared or replaced';
             END IF;
             IF NEW.import_id IS DISTINCT FROM OLD.import_id
                OR NEW.line_number IS DISTINCT FROM OLD.line_number
