@@ -53,6 +53,8 @@ def create_visitor_pass(
         raise HTTPException(status_code=422, detail="访客预约时间必须包含时区")
     if payload.expected_end_at <= payload.expected_start_at:
         raise HTTPException(status_code=422, detail="访客离开时间必须晚于到访时间")
+    if len(payload.visitor_name.strip()) < 2 or len(payload.purpose.strip()) < 2:
+        raise HTTPException(status_code=422, detail="访客姓名和来访事由不能为空")
     if payload.room_id:
         _, building = require_room_access(db, context, payload.room_id, write=True)
         if building.organization_id != payload.organization_id:
