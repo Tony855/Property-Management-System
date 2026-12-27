@@ -355,3 +355,11 @@
 - 已合并 PR #1、#3–#25（PR #2 是历史同步关闭未合并），PR #20–#25 均已合并。
 - 当前新分支：`feature/web-finance-reconciliation`，继续批次 D 的银行流水 Web 管理界面。
 - 批次 A、B、C 已交付；批次 D 部分完成；批次 E 生产部署和最终验收未开始。
+
+
+### 16.1 银行对账 Web 页面开发（PR #26）
+
+- 分支：`feature/web-finance-reconciliation`，基线 main `4e568ef6ee944de42328e9a7c7a239cbde0b344d`。
+- 新增租户端银行对账页面：CSV 解析预览、SHA-256 去重导入、组织选择、批次列表、流水分页/状态筛选、匹配建议、候选拒绝、忽略、人工确认和未匹配 CREDIT 手工匹配。
+- 新增批量查询建议 API，按导入批次和当前页 line_ids 一次取回建议，避免前端每条流水发起单独请求。
+- 最新 HEAD 的前端 typecheck/Vitest/build 与 PostgreSQL 18 全量测试待验证；PR #26 未合并。
