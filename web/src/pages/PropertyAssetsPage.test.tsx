@@ -44,7 +44,7 @@ describe("PropertyAssetsPage", () => {
     api.mockResolvedValueOnce([]);
     api.mockResolvedValueOnce([]);
     render(<PropertyAssetsPage/>);
-    expect(await screen.findByRole("option", { name: "Staff scoped project" })).toBeTruthy();
+    expect(await screen.findByRole("option", { name: /Staff scoped project/ })).toBeTruthy();
     expect(screen.queryByText("新增组织")).toBeNull();
     expect(screen.queryByText("新增楼栋")).toBeNull();
     expect(screen.queryByText("新增房间/单元")).toBeNull();
