@@ -68,7 +68,7 @@ def test_import_suggest_and_confirm_match_without_mutating_payment_or_invoice(cl
     organization_id = _create_company(client, "Reconciliation Company")
     invoice_id, payment = _create_invoice(client, organization_id)
     response, digest = _import_statement(
-        client, organization_id, [_credit_line(reference=invoice_id), {
+        client, organization_id, [_credit_line(reference=payment["bank_reference"]), {
             "line_number": 2, "transaction_date": date.today().isoformat(),
             "amount_usd": "5.00", "direction": "DEBIT",
             "counterparty": "Bank fee", "reference": "FEE-1",
