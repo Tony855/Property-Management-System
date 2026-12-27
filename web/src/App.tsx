@@ -1,0 +1,24 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "./auth/AuthContext";
+import { AppShell } from "./components/AppShell";
+import { ProtectedRoute } from "./components/ProtectedRoute";
+import { LoginPage } from "./pages/LoginPage";
+import { PlatformOverviewPage } from "./pages/PlatformOverviewPage";
+import { TenantDirectoryPage } from "./pages/TenantDirectoryPage";
+import { TenantDetailPage } from "./pages/TenantDetailPage";
+import { TenantWorkspacePage } from "./pages/TenantWorkspacePage";
+
+export default function App() {
+  return <AuthProvider><BrowserRouter><Routes>
+    <Route path="/login" element={<LoginPage/>}/>
+    <Route path="/platform" element={<ProtectedRoute kind="platform"><AppShell kind="platform"/></ProtectedRoute>}>
+      <Route index element={<PlatformOverviewPage/>}/>
+      <Route path="tenants" element={<TenantDirectoryPage/>}/>
+      <Route path="tenants/:tenantId" element={<TenantDetailPage/>}/>
+    </Route>
+    <Route path="/tenant" element={<ProtectedRoute kind="tenant"><AppShell kind="tenant"/></ProtectedRoute>}>
+      <Route index element={<TenantWorkspacePage/>}/>
+    </Route>
+    <Route path="*" element={<Navigate to="/login" replace/>}/>
+  </Routes></BrowserRouter></AuthProvider>;
+}
