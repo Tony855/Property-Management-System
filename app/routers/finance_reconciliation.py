@@ -70,6 +70,8 @@ def _audit(db: Session, context: TenantContext, action: str, resource_type: str,
 
 
 def _update_import_status(db: Session, statement: models.BankStatementImport) -> None:
+    # SessionLocal disables autoflush; persist pending line status changes before counting.
+    db.flush()
     remaining = db.query(models.BankStatementLine.id).filter(
         models.BankStatementLine.import_id == statement.id,
         models.BankStatementLine.reconciliation_status.notin_(("MATCHED", "IGNORED")),
@@ -229,6 +231,7 @@ def suggest_bank_statement_matches(import_id: str,
     ).order_by(models.BankStatementLine.line_number).all()
     created = []
     for line in lines:
+        line_has_suggestions = False
         start = datetime.combine(line.transaction_date - timedelta(days=3), time.min)
         end = datetime.combine(line.transaction_date + timedelta(days=4), time.min)
         payments = db.query(models.Payment).join(
@@ -276,6 +279,7 @@ def suggest_bank_statement_matches(import_id: str,
                 models.BankStatementMatchSuggestion.payment_id == payment.id,
             ).first()
             if existing:
+                line_has_suggestions = True
                 continue
             date_gap = abs((payment.paid_at.date() - line.transaction_date).days)
             date_score = {0: 20, 1: 15, 2: 10, 3: 5}.get(date_gap, 0)
@@ -295,15 +299,8 @@ def suggest_bank_statement_matches(import_id: str,
             )
             db.add(suggestion)
             created.append(suggestion)
-        rejected_payment_ids = db.query(models.BankStatementMatchDecision.payment_id).filter(
-            models.BankStatementMatchDecision.line_id == line.id,
-            models.BankStatementMatchDecision.action == "REJECTED",
-        )
-        has_suggestions = db.query(models.BankStatementMatchSuggestion.id).filter(
-            models.BankStatementMatchSuggestion.line_id == line.id,
-            ~models.BankStatementMatchSuggestion.payment_id.in_(rejected_payment_ids),
-        ).first()
-        if has_suggestions:
+            line_has_suggestions = True
+        if line_has_suggestions:
             line.reconciliation_status = "SUGGESTED"
         elif line.reconciliation_status == "SUGGESTED":
             line.reconciliation_status = "UNMATCHED"
@@ -423,6 +420,7 @@ def reject_bank_statement_suggestion(line_id: str, payload: MatchReject,
         id=uuid.uuid4().hex, line_id=line.id, payment_id=payload.payment_id,
         action="REJECTED", reason=_reason(payload.reason), actor_id=context.user_id,
     ))
+    db.flush()
     rejected_payment_ids = db.query(models.BankStatementMatchDecision.payment_id).filter(
         models.BankStatementMatchDecision.line_id == line.id,
         models.BankStatementMatchDecision.action == "REJECTED",
