@@ -31,6 +31,7 @@ for router in (
     access.router, utilities.router, broadband.router, payments.router,
 ):
     app.include_router(router)
+app.include_router(dormitory.router)
 app.include_router(resource_access.router)
 app.include_router(platform_billing.router)
 app.include_router(tenant_members.router)
