@@ -46,15 +46,15 @@ export function DormitoryManagementPage() {
   const [bedRoomId, setBedRoomId] = useState("");
   const [bedCode, setBedCode] = useState("");
   const [requestEmployee, setRequestEmployee] = useState("");
-  const [requestStart, setRequestStart] = useState("2026-12-27");
+  const [requestStart, setRequestStart] = useState(localToday());
   const [requestEnd, setRequestEnd] = useState("");
   const [requestReason, setRequestReason] = useState("企业员工住宿申请");
   const [selectedBeds, setSelectedBeds] = useState<Record<string, string>>({});
   const [operationReason, setOperationReason] = useState("经核实后办理");
   const [moveBed, setMoveBed] = useState("");
   const [moveDate, setMoveDate] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 1); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); });
-  const [checkoutDate, setCheckoutDate] = useState("2026-12-27");
-  const [offboardDate, setOffboardDate] = useState("2026-12-27");
+  const [checkoutDate, setCheckoutDate] = useState(localToday());
+  const [offboardDate, setOffboardDate] = useState(localToday());
 
   const companyOrganizations = useMemo(() => organizations.filter(x => x.org_type.toLowerCase() === "company"), [organizations]);
   const dormitoryOrganizations = useMemo(() => organizations.filter(x => x.org_type.toLowerCase() === "dormitory"), [organizations]);
@@ -99,6 +99,12 @@ export function DormitoryManagementPage() {
     if (!companyId && !dormitoryId) return;
     loadDomain().catch(e => setError(messageOf(e)));
   }, [loadDomain, companyId, dormitoryId]);
+  useEffect(() => {
+    if (!dormitoryRooms.some(room => room.id === bedRoomId)) setBedRoomId(dormitoryRooms[0]?.id || "");
+  }, [dormitoryRooms, bedRoomId]);
+  useEffect(() => {
+    if (!employees.some(employee => employee.id === requestEmployee)) setRequestEmployee(employees[0]?.id || "");
+  }, [employees, requestEmployee]);
 
   async function perform(key: string, action: () => Promise<unknown>, success: string, reload = true): Promise<boolean> {
     setBusy(key); setError(""); setNotice("");
