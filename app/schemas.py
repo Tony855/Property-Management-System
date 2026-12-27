@@ -88,16 +88,25 @@ class ContractOut(ContractCreate):
 class AccessCredentialCreate(BaseModel):
     person_id: str
     room_id: str
-    credential_code: str
+    credential_code: str = Field(min_length=1, max_length=100)
     valid_from: Optional[date] = None
     valid_to: Optional[date] = None
 
 
-class AccessCredentialOut(AccessCredentialCreate):
+class AccessCredentialOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
+    person_id: str
+    room_id: str
+    valid_from: Optional[date] = None
+    valid_to: Optional[date] = None
     status: CredentialStatus
     created_at: datetime
+
+
+class AccessCredentialIssuedOut(AccessCredentialOut):
+    # Returned only by the issue operation; never persisted or returned by list APIs.
+    credential_code: str
 
 
 class AccessAttempt(BaseModel):
