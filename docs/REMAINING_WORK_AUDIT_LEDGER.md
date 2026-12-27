@@ -550,3 +550,22 @@
 - PR #34（开发中）：租户成员管理与已验证邀请 Web，包括现有账号邀请接受页面。
 - 分支：`feature/platform-admin-console`。
 - 基线 main：`02dff0b2e49acb8acbf08979af4993bb6a55b75d`。
+
+
+## 33. PR #33 门禁凭证与通行日志 Web 完成
+
+- PR #33 已合并：`feat(web): add access credential and entry log management`。
+- HEAD：`a71e128af41ef6aaa466bcb972bbae87aab8d39d`；merge commit / main：`02dff0b2e49acb8acbf08979af4993bb6a55b75d`。
+- Web Push/PR CI `52091424755`、`52091438856` success；Backend Push/PR CI `52091424763`、`52091438849` success。
+- 前端 TypeScript/Vitest/production build 通过；PostgreSQL 18 全量测试：159 passed，2275 warnings。
+- 门禁页面支持随机编码生成、签发/撤销、有效期、掩码显示、人员/房间筛选和最近 500 条通行日志。
+- 安全风险保留：后端 access credential 当前仍保存原始 credential_code；UI 掩码不是存储层保护。需后续实施 hash-only 存储与一次性签发，并兼容设备侧验证。
+
+## 34. 批次 H 租户成员与邀请 Web（PR #34 开发中）
+
+- 分支：`feature/platform-admin-console`，基线 main `02dff0b2e49acb8acbf08979af4993bb6a55b75d`。
+- 新增租户成员列表、创建新成员账号、邀请已存在平台账号、邀请撤销和邀请令牌一次性展示/复制。
+- 新增独立平台身份邀请接受页面；必须使用被邀请的现有平台账号 token，邀请 token 通过 POST body 发送，不放入 URL。
+- 接受成功响应补充 tenant_slug，便于受邀用户退出平台身份后登录目标租户。
+- 不提供 username-only 绑定已有账号；不允许邀请平台超级管理员；保留邀请到期、一次性接受、租户订阅和用户配额事务约束。
+- 本批需要 TypeScript/Vitest/build 和 PostgreSQL 18 全量 CI 验证；后端新增 tenant_slug 响应字段。
