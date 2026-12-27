@@ -89,3 +89,37 @@ def test_assigned_staff_can_progress_and_comment_but_cannot_reject(client):
         "status": "IN_PROGRESS", "note": "Cannot reopen terminal work order",
     })
     assert reopen.status_code == 409
+
+
+def test_work_order_assignment_requires_active_non_viewer_member(client):
+    _, _, created = create_work_order_fixture(client)
+    invalid = client.post(f"/maintenance/work-orders/{created['id']}/assign", json={
+        "assigned_user_id": "missing-user", "note": "Invalid assignment",
+    })
+    assert invalid.status_code == 422
+
+    platform_db = platform_session()
+    try:
+        platform_db.add(PlatformMembership(
+            id=uuid.uuid4().hex, user_id="test-user", tenant_id="test-tenant",
+            role="VIEWER", is_active=True,
+        ))
+        platform_db.commit()
+    finally:
+        platform_db.close()
+    viewer = client.post(f"/maintenance/work-orders/{created['id']}/assign", json={
+        "assigned_user_id": "test-user", "note": "Viewer cannot execute repairs",
+    })
+    assert viewer.status_code == 422
+
+
+def test_work_order_rejects_room_from_different_organization(client):
+    org1 = client.post("/organizations", json={"name": "Repair Org 1", "org_type": "property"}).json()
+    org2 = client.post("/organizations", json={"name": "Repair Org 2", "org_type": "property"}).json()
+    building = client.post("/buildings", json={"organization_id": org2["id"], "name": "Other Tower"}).json()
+    room = client.post("/rooms", json={"building_id": building["id"], "code": "X-101"}).json()
+    result = client.post("/maintenance/work-orders", json={
+        "organization_id": org1["id"], "room_id": room["id"],
+        "title": "Cross organization attempt", "description": "Must be rejected.",
+    })
+    assert result.status_code == 422
