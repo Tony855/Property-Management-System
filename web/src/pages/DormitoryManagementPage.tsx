@@ -55,6 +55,7 @@ export function DormitoryManagementPage() {
   const [moveDate, setMoveDate] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 1); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); });
   const [checkoutDate, setCheckoutDate] = useState(localToday());
   const [offboardDate, setOffboardDate] = useState(localToday());
+  const [offboardCandidate, setOffboardCandidate] = useState<Employee | null>(null);
 
   const companyOrganizations = useMemo(() => organizations.filter(x => x.org_type.toLowerCase() === "company"), [organizations]);
   const dormitoryOrganizations = useMemo(() => organizations.filter(x => x.org_type.toLowerCase() === "dormitory"), [organizations]);
