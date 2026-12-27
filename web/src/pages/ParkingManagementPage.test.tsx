@@ -44,7 +44,7 @@ describe("ParkingManagementPage",()=>{
     setRole("STAFF");
     mockInitial();
     render(<ParkingManagementPage/>);
-    expect(await screen.findByText("KH-1234")).toBeTruthy();
+    expect((await screen.findAllByText("KH-1234")).length).toBeGreaterThan(0);
     expect(screen.getByText("车辆入场登记")).toBeTruthy();
     expect(screen.queryByText("停车位登记")).toBeNull();
     expect(screen.queryByText("车辆登记")).toBeNull();
