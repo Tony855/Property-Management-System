@@ -67,6 +67,7 @@ def _device_payload(device: PlatformDevice):
         "has_device_key": bool(device.api_key_hash),
         "api_key_version": device.api_key_version,
         "key_rotated_at": device.key_rotated_at,
+        "key_revoked_at": device.key_revoked_at,
         "created_at": device.created_at,
         "updated_at": device.updated_at,
     }
@@ -149,7 +150,7 @@ def register_device(payload: DeviceCreate,
             name=payload.name.strip(), status="ACTIVE",
             properties=payload.properties, activated_at=now,
             api_key_hash=hashlib.sha256(device_api_key.encode("utf-8")).hexdigest(),
-            api_key_version=1, key_rotated_at=now, heartbeat_count=0,
+            api_key_version=1, key_rotated_at=now, key_revoked_at=None, heartbeat_count=0,
         )
         db.add(device)
         db.flush()
@@ -198,6 +199,7 @@ def _transition_device(device_id: str, target: str, action: str,
         if target == "UNBOUND":
             # Terminal unbind immediately revokes the device credential.
             device.api_key_hash = None
+            device.key_revoked_at = datetime.now(timezone.utc)
         _audit(db, context, device, action, previous, target)
         db.commit()
         db.refresh(device)
@@ -249,6 +251,7 @@ def rotate_device_key(device_id: str,
         device.api_key_hash = hashlib.sha256(device_api_key.encode("utf-8")).hexdigest()
         device.api_key_version = previous_version + 1
         device.key_rotated_at = datetime.now(timezone.utc)
+        device.key_revoked_at = None
         _audit(db, context, device, "DEVICE_KEY_ROTATED",
                f"v{previous_version}", f"v{device.api_key_version}")
         db.commit()
