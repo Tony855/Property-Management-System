@@ -81,6 +81,15 @@ def _event(db: Session, employee_id: str, actor_id: str, action: str,
     ))
 
 
+def _security_audit(db: Session, context: TenantContext, action: str,
+                    resource_type: str, resource_id: str, details: str) -> None:
+    db.add(SecurityAuditEvent(
+        id=uuid.uuid4().hex, actor_user_id=context.user_id, action=action,
+        resource_type=resource_type, resource_id=resource_id,
+        outcome="SUCCESS", details=details[:500],
+    ))
+
+
 def _employee_out(db: Session, profile: models.EmployeeProfile) -> dict:
     person = db.get(models.Person, profile.person_id)
     department = db.get(models.Department, profile.department_id) if profile.department_id else None
@@ -186,6 +195,8 @@ def create_department(payload: DepartmentCreate, db: Session = Depends(get_tenan
         code=payload.code.strip() if payload.code and payload.code.strip() else None, name=_reason(payload.name),
     )
     db.add(department)
+    _security_audit(db, context, "DEPARTMENT_CREATED", "department", department.id,
+                    f"organization_id={payload.organization_id};code={department.code or ''}")
     try:
         db.commit()
     except IntegrityError as exc:
@@ -230,6 +241,8 @@ def create_employee_profile(payload: EmployeeProfileCreate, db: Session = Depend
         employment_status="ACTIVE", hired_on=payload.hired_on,
     )
     db.add(profile)
+    _security_audit(db, context, "EMPLOYEE_PROFILE_CREATED", "employee_profile", profile.id,
+                    f"organization_id={payload.organization_id};employee_no={profile.employee_no}")
     try:
         db.commit()
     except IntegrityError as exc:
@@ -262,6 +275,8 @@ def create_organization_link(payload: OrganizationLinkCreate, db: Session = Depe
         dormitory_organization_id=payload.dormitory_organization_id, is_active=True,
     )
     db.add(link)
+    _security_audit(db, context, "DORMITORY_ORGANIZATION_LINK_CREATED", "dormitory_organization_link", link.id,
+                    f"company={payload.company_organization_id};dormitory={payload.dormitory_organization_id}")
     try:
         db.commit()
     except IntegrityError as exc:
@@ -283,6 +298,8 @@ def create_bed(payload: BedCreate, db: Session = Depends(get_tenant_db),
     require_organization_access(db, context, building.organization_id, write=True)
     bed = models.DormitoryBed(id=uuid.uuid4().hex, room_id=room.id, bed_code=_reason(payload.bed_code))
     db.add(bed)
+    _security_audit(db, context, "DORMITORY_BED_CREATED", "dormitory_bed", bed.id,
+                    f"room_id={room.id};bed_code={bed.bed_code}")
     try:
         db.commit()
     except IntegrityError as exc:
@@ -325,7 +342,10 @@ def change_bed_status(bed_id: str, payload: BedStatusChange, db: Session = Depen
     ).first()
     if active and payload.status != "AVAILABLE":
         raise HTTPException(status_code=409, detail="床位仍有在住员工，不能停用或维修")
+    previous_status = bed.status
     bed.status = payload.status
+    _security_audit(db, context, "DORMITORY_BED_STATUS_CHANGED", "dormitory_bed", bed.id,
+                    f"previous={previous_status};new={bed.status}")
     db.commit()
     return {"id": bed.id, "status": bed.status}
 
@@ -364,6 +384,9 @@ def create_stay_request(payload: StayRequestCreate, db: Session = Depends(get_te
         request_reason=_reason(payload.request_reason), status="PENDING",
     )
     db.add(request)
+    _event(db, employee.id, context.user_id, "REQUEST_CREATED",
+           details={"request_id": request.id, "dormitory_organization_id": request.dormitory_organization_id,
+                    "requested_start_date": request.requested_start_date.isoformat()})
     try:
         db.commit()
     except IntegrityError as exc:
