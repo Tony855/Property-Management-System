@@ -284,6 +284,9 @@ def onboard_employee(payload: EmployeeOnboardCreate, db: Session = Depends(get_t
         hired_on=payload.hired_on,
     )
     db.add(person)
+    # Explicitly flush the parent row before the FK-dependent profile; if the
+    # profile insert fails, the surrounding transaction still rolls both back.
+    db.flush([person])
     db.add(profile)
     _security_audit(db, context, "EMPLOYEE_ONBOARDED", "employee_profile", profile.id,
                     f"organization_id={payload.organization_id};employee_no={profile.employee_no}")
