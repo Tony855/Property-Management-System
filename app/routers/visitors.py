@@ -83,7 +83,7 @@ def create_visitor_pass(
     return record
 
 
-@router.get("", response_model=dict)
+@router.get("", response_model=schemas.VisitorPassListOut)
 def list_visitor_passes(
     organization_id: str | None = None,
     status: models.VisitorStatus | None = None,
